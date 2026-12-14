@@ -79,7 +79,7 @@ local function activate(tool)
         or not r or not r:IsA("BasePart") or r.Anchored
         or not camera or camera.CameraType == Enum.CameraType.Scriptable then return end
     local flick = {character = c, humanoid = h, root = r, camera = camera, tool = tool,
-        rotation = r.CFrame.Rotation, autoRotate = h.AutoRotate, progress = 0, angle = 0,
+        rotation = r.CFrame.Rotation, autoRotate = h.AutoRotate, progress = 0, targetProgress = 0, boundary = 1, angle = 0,
         amplitude = math.rad(State.Angle)}
     active = flick
     State.Flicks = State.Flicks + 1
@@ -91,7 +91,11 @@ local function activate(tool)
         clearCameraOffset(flick)
         if not valid(flick) then stopFlick(); return end
         -- Integrate time so changing duration mid-flick never jumps the phase backwards.
-        flick.progress = math.min(1, flick.progress + math.clamp(dt, 0, 1) * 1000 / State.DurationMs)
+        flick.targetProgress = math.min(1, flick.targetProgress + math.clamp(dt, 0, 1) * 1000 / State.DurationMs)
+        -- Even a sub-frame request must show left and right before returning to centre.
+        local boundary = flick.boundary == 1 and 0.25 or flick.boundary == 2 and 0.75 or 1
+        flick.progress = math.min(flick.targetProgress, boundary)
+        if flick.progress >= boundary then flick.boundary = flick.boundary + 1 end
         if flick.progress >= 1 then stopFlick(); return end
         flick.angle = angleAt(flick.progress, flick.amplitude)
         flick.root.CFrame = CFrame.new(flick.root.Position) * CFrame.Angles(0, flick.angle, 0) * flick.rotation
@@ -142,7 +146,7 @@ end
 function State:SetDurationMs(value)
     value = tonumber(value)
     if self.Destroyed or not value or value ~= value or value == math.huge or value == -math.huge then return false end
-    self.DurationMs = math.clamp(math.floor(value + 0.5), 60, 2000)
+    self.DurationMs = math.clamp(math.floor(value + 0.5), 1, 2000)
     return true
 end
 

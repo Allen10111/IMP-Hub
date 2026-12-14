@@ -6,6 +6,10 @@ return function(ui, library, providedController)
         local source = game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/universal_sword_flick.lua?t=" .. tostring(os.time()))
         controller = assert(loadstring(source, "AllenScripts/SwordFlick"))()
     end
+    if type(controller.SetDurationMs) ~= "function" then
+        controller:Destroy()
+        error("Sword Flick engine is out of date; reload the hub")
+    end
     if not ui.Gui.Parent then controller:Destroy(); return end
     controller:SetEnabled(false)
     local state = {Controller = controller, Destroyed = false}
@@ -29,9 +33,9 @@ return function(ui, library, providedController)
         end,
     })
     state.DurationSlider = section:AddSlider({
-        Name = "Flick Duration", Min = 60, Max = 2000, Default = controller.DurationMs,
+        Name = "Flick Duration", Min = 1, Max = 2000, Default = controller.DurationMs,
         Decimals = 0, Suffix = " ms", NoConfig = true,
-        Tooltip = "Total time for left, right, then centre. Lower is faster. Default: 240 ms.",
+        Tooltip = "Requested total time for left, right, then centre. Lower is faster; very short values are frame-rate limited. Default: 240 ms.",
         Callback = function(value)
             if not state.Destroyed then controller:SetDurationMs(value) end
         end,
