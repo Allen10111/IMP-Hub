@@ -3,6 +3,10 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local settingsAvailable, userGameSettings = pcall(function()
+    return UserSettings():GetService("UserGameSettings")
+end)
 local player = Players.LocalPlayer
 local env = type(getgenv) == "function" and getgenv() or _G
 local previous = env.__ALLEN_SWORD_FLICK
@@ -30,6 +34,16 @@ local function clearLegacy(container)
 end
 clearLegacy(player.Character)
 clearLegacy(player:FindFirstChildOfClass("Backpack"))
+
+local function shiftLocked()
+    local camera = workspace.CurrentCamera
+    -- LockCenter also occurs in first person; it is not sufficient by itself.
+    return settingsAvailable and userGameSettings ~= nil and camera ~= nil
+        and player.CameraMode ~= Enum.CameraMode.LockFirstPerson
+        and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+        and userGameSettings.RotationType == Enum.RotationType.CameraRelative
+        and (camera.CFrame.Position - camera.Focus.Position).Magnitude > 1
+end
 
 local function clearCameraOffset(flick)
     if flick.lastApplied and flick.camera.Parent and flick.camera.CFrame == flick.lastApplied then
@@ -60,6 +74,7 @@ local function valid(flick)
         and flick.humanoid.Parent == flick.character and flick.humanoid.Health > 0 and not flick.humanoid.Sit
         and workspace.CurrentCamera == flick.camera
         and flick.camera.CameraType ~= Enum.CameraType.Scriptable
+        and shiftLocked()
 end
 
 local function smoothstep(t) return t * t * (3 - 2 * t) end
@@ -71,6 +86,7 @@ end
 
 local function activate(tool)
     if active or not State.Enabled or State.Destroyed then return end
+    if not shiftLocked() then State.Status = "Enable shift lock"; return end
     local c = player.Character
     local h = c and c:FindFirstChildOfClass("Humanoid")
     local r = c and c:FindFirstChild("HumanoidRootPart")
@@ -167,7 +183,9 @@ function State:SetEnabled(value)
 end
 
 function State:GetSnapshot()
-    return {Enabled = self.Enabled, Status = self.Status, DurationMs = self.DurationMs, Angle = self.Angle,
+    local locked = shiftLocked()
+    local status = self.Enabled and not active and (locked and "Ready · activate a sword" or "Enable shift lock") or self.Status
+    return {Enabled = self.Enabled, Status = status, ShiftLocked = locked, DurationMs = self.DurationMs, Angle = self.Angle,
         Duration = self.DurationMs / 1000, Flicks = self.Flicks, Flicking = active ~= nil}
 end
 

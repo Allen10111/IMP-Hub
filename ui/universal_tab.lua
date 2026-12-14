@@ -26,8 +26,8 @@ return function(ui, library, providedController)
     state.Tab = tab
     local section = tab:Column("left"):CreateSection({Name = "Sword Flick", Icon = "swords"})
     state.Toggle = section:AddToggle({
-        Name = "Sword Flick", Description = "On sword activation: character + camera left, right, then centre.",
-        Tooltip = "Works with any equipped Tool, including custom-named swords. Stops on unequip or OFF.",
+        Name = "Sword Flick", Description = "Shift lock only: character + camera left, right, then centre on activation.",
+        Tooltip = "Any equipped Tool, including custom-named swords. Requires third-person shift lock; stops when unlocked, unequipped or OFF.",
         Default = false, NoConfig = true, NoFastMenu = true,
         Callback = function(value)
             if not state.Destroyed then controller:SetEnabled(value) end

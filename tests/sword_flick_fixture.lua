@@ -40,7 +40,9 @@ return function(engineSource, interfaceSource)
         return c, h, r, tool
     end
     local c, h, r, tool = makeCharacter()
-    local player = {Character = c, CharacterAdded = signal(), CharacterRemoving = signal(), FindFirstChildOfClass = function() return nil end}
+    local player = {Character = c, CameraMode = Enum.CameraMode.Classic, CharacterAdded = signal(), CharacterRemoving = signal(), FindFirstChildOfClass = function() return nil end}
+    local fakeInput = {MouseBehavior = Enum.MouseBehavior.LockCenter}
+    local fakeSettings = {RotationType = Enum.RotationType.CameraRelative}
     local bindings = {}
     local runService = {}
     function runService:BindToRenderStep(name, priority, callback) bindings[name] = {priority = priority, callback = callback} end
@@ -64,9 +66,11 @@ return function(engineSource, interfaceSource)
         if name == "Players" then return {LocalPlayer = player} end
         if name == "RunService" then return runService end
         if name == "HttpService" then return game:GetService("HttpService") end
+        if name == "UserInputService" then return fakeInput end
         error("Unexpected service: " .. name)
     end
-    local scope = setmetatable({game = fakeGame, workspace = fakeWorkspace, getgenv = function() return fakeEnv end}, {__index = getfenv()})
+    local scope = setmetatable({game = fakeGame, workspace = fakeWorkspace, getgenv = function() return fakeEnv end,
+        UserSettings = function() return {GetService = function() return fakeSettings end} end}, {__index = getfenv()})
     local engine
     local ok, result = xpcall(function()
         engine = setfenv(assert(loadstring(engineSource, "SwordFlickFixture/Engine")), scope)()
@@ -74,6 +78,23 @@ return function(engineSource, interfaceSource)
         tool.Activated:Fire()
         check(not engine:GetSnapshot().Flicking, "OFF ignores activation")
         engine:SetEnabled(true)
+        check(engine:GetSnapshot().ShiftLocked, "third-person shift lock is recognized")
+        fakeInput.MouseBehavior = Enum.MouseBehavior.Default
+        tool.Activated:Fire()
+        check(not engine:GetSnapshot().Flicking and engine.Flicks == 0, "unlocked activation ignored")
+        fakeInput.MouseBehavior = Enum.MouseBehavior.LockCenter
+        fakeSettings.RotationType = Enum.RotationType.MovementRelative
+        tool.Activated:Fire()
+        check(not engine:GetSnapshot().Flicking, "centre-locked cursor alone is insufficient")
+        fakeSettings.RotationType = Enum.RotationType.CameraRelative
+        player.CameraMode = Enum.CameraMode.LockFirstPerson
+        tool.Activated:Fire()
+        check(not engine:GetSnapshot().Flicking, "forced first person ignored")
+        player.CameraMode = Enum.CameraMode.Classic
+        camera.CFrame = camera.Focus * CFrame.new(0, 0, 0.5)
+        tool.Activated:Fire()
+        check(not engine:GetSnapshot().Flicking, "zoomed first person ignored")
+        camera.CFrame = cameraBase
         tool.Activated:Fire()
         check(not h.AutoRotate, "owns rotation only during a flick")
         tool.Activated:Fire()
@@ -91,6 +112,10 @@ return function(engineSource, interfaceSource)
         check(not engine:GetSnapshot().Flicking and h.AutoRotate and next(bindings) == nil, "completion restores rotation and unbinds")
         check((r.Position - moved).Magnitude < 0.0001, "movement is preserved at completion")
         check(same(camera.CFrame, cameraBase), "camera returns without drift")
+        tool.Activated:Fire(); tick(0.06)
+        fakeInput.MouseBehavior = Enum.MouseBehavior.Default; tick(0.01)
+        check(not engine:GetSnapshot().Flicking and h.AutoRotate and same(camera.CFrame, cameraBase), "unlocking shift lock cancels and restores")
+        fakeInput.MouseBehavior = Enum.MouseBehavior.LockCenter
         engine:SetDurationMs(120)
         tool.Activated:Fire(); tick(0.03); tick(0.06); tick(0.03)
         check(not engine:GetSnapshot().Flicking and engine:GetSnapshot().DurationMs == 120 and near(engine:GetSnapshot().Duration, 0.12), "120 ms duration completes in 120 ms")
