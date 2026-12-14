@@ -1,8 +1,8 @@
 -- Built by Olivia — https://discord.gg/ojailbreaks
--- IMP Hub / Fearless Contract entry point. All gameplay features start OFF.
+-- Allen Scripts Hub / Fearless Contract entry point. All gameplay features start OFF.
 assert(game.GameId == 10768266283, "Open Fearless Contract first")
 -- Keep the interface and controller API on one release revision.
-local root = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/4ed2b7b838274df00558607d45df051d0cedfbeb/"
+local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/4ed2b7b838274df00558607d45df051d0cedfbeb/"
 local function loadModule(path)
     local source = game:HttpGet(root .. path)
     return assert(loadstring(source, "AllenScripts/" .. path))()
@@ -18,5 +18,5 @@ app.Schema = engine.Schema
 local ok, err = pcall(function() loadModule("ui/fearless_contract_interface.lua")(app, library, root) end)
 if not ok then app:Destroy(); library:Unload(); error(err, 0) end
 env.__ALLEN_GENERAL_HUB = app
-print("[IMP Hub] Fearless Contract loaded; features start OFF.")
+print("[Allen Scripts Hub] Fearless Contract loaded; features start OFF.")
 return app

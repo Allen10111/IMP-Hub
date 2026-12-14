@@ -65,7 +65,7 @@ return function(ui,library)
   task.spawn(function()
    if endpoint=="" then
     local ok,config=pcall(function()
-     return assert(loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/presence_config.lua?t="..os.time()),"AllenScripts/PresenceConfig"))()
+     return assert(loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/presence_config.lua?t="..os.time()),"AllenScripts/PresenceConfig"))()
     end)
     if ok and type(config)=="table" and type(config.Endpoint)=="string" and config.Endpoint:match("^https://[%w%.%-]+/?$") then endpoint=config.Endpoint:gsub("/$","") end
    end

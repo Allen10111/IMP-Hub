@@ -1,4 +1,4 @@
--- IMP Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+-- Allen Scripts Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
 return function(win, kit)
     local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
     local Theme = kit.Theme
@@ -168,7 +168,7 @@ return function(win, kit)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
         queueImage("cast", group)
-        local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
         local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)

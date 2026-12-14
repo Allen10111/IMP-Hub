@@ -1,12 +1,12 @@
--- IMP Hub shared runtime. Game entry points choose this automatically.
-local root="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/"
+-- Allen Scripts Hub shared runtime. Game entry points choose this automatically.
+local root="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/"
 local source=game:HttpGet(root.."allen_scripts_backend.lua?build=r59&t="..tostring(os.time()))
-local marker="\n-- IMP Hub presentation adapter for MoroElite (GUI2222)."
+local marker="\n-- Allen Scripts Hub presentation adapter for MoroElite (GUI2222)."
 local start=source:find(marker,1,true)
-assert(start,"IMP Hub backend interface boundary was not found")
+assert(start,"Allen Scripts Hub backend interface boundary was not found")
 local adapter=[========[
 
--- IMP Hub presentation adapter for MoroElite (GUI2222).
+-- Allen Scripts Hub presentation adapter for MoroElite (GUI2222).
 do
     -- Games with their own interface launch directly without a hub menu.
     local dedicated
@@ -20,7 +20,7 @@ do
         task.spawn(function()
             while not hub.Destroyed and hub.Busy[dedicated.Id]do task.wait(.1)end
             if not hub.Destroyed and not snapshot(dedicated).Enabled then
-                warn("[IMP Hub] "..tostring(note))
+                warn("[Allen Scripts Hub] "..tostring(note))
             end
         end)
         return hub
@@ -31,11 +31,11 @@ do
     library.Folder="AllenScriptsUI"
     if hub.Destroyed then library:Unload();return end
     local ui=library:CreateWindow({
-        Title="IMP Hub",Subtitle="Allen10111 · "..gameName,
+        Title="Allen Scripts Hub",Subtitle="Allen10111 · "..gameName,
         Logo=false,Art=false,MenuArt=false,OpenControl="Button",
         ToggleKey=Enum.KeyCode.RightShift,TopButtons={"bell","settings"},
         LoaderSound=false,NotifySound=false,Blur=false,
-        TeleportUrl="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/imp_hub.lua",
+        TeleportUrl="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua",
         ExecuteOnTeleport=false,
     })
     hub.Interface=ui;hub.InterfaceLibrary=library
@@ -160,21 +160,21 @@ do
         local tab=ui:CreateTab({Name="Unsupported Game",Icon="info"})
         tabs.Unsupported=tab
         tab.RightCol.Frame.Visible=false;tab.LeftCol.Frame.Size=UDim2.new(1,0,0,0)
-        local message=tab:Column("left"):CreateSection({Name="IMP Hub"})
+        local message=tab:Column("left"):CreateSection({Name="Allen Scripts Hub"})
         message:AddLabel("This game is not supported yet.")
     end
 
     -- Universal controls stay available even when the experience has no game-specific page.
     do
         local ok,result=pcall(function()
-            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/universal_tab.lua?t="..tostring(os.time()))
+            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
             if hub.Destroyed then return end
             return assert(loadstring(code,"AllenScripts/Universal"))()(ui,library)
         end)
         if ok and result then hub.Universal=result;tabs.Universal=result.Tab
         elseif not ok and not hub.Destroyed then
             ui:Notify({Title="Universal",Text="Could not load the Universal tab. Re-execute to retry.",Type="warning",Sound=false})
-            warn("[IMP Hub Universal] "..tostring(result))
+            warn("[Allen Scripts Hub Universal] "..tostring(result))
         end
     end
     -- Shared opt-in Script Users tab; loaded for every supported game UI.
@@ -183,23 +183,23 @@ do
         library:OnUnload(function()closed=true end)
         task.spawn(function()
             local ok,err=pcall(function()
-                local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/script_users.lua?t="..tostring(os.time()))
+                local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/script_users.lua?t="..tostring(os.time()))
                 if closed then return end
                 local attach=assert(loadstring(code,"AllenScripts/ScriptUsers"))()
                 attach(ui,library)
             end)
             if not ok and not closed then
                 ui:Notify({Title="Script Users",Text="Could not load the online panel. Re-execute to retry.",Type="warning",Sound=false})
-                warn("[IMP Hub presence] "..tostring(err))
+                warn("[Allen Scripts Hub presence] "..tostring(err))
             end
         end)
     end
-    local profile=ui:GetProfileTab():Column("right"):CreateSection({Name="IMP Hub",Icon="sparkles"})
-    profile:AddLabel("IMP Hub · Allen10111")
-    profile:AddLabel("github.com/Allen10111/IMP-Hub")
+    local profile=ui:GetProfileTab():Column("right"):CreateSection({Name="Allen Scripts Hub",Icon="sparkles"})
+    profile:AddLabel("Allen Scripts Hub · Allen10111")
+    profile:AddLabel("github.com/Allen10111/allen-scripts")
     profile:AddLabel("Interface: MoroElite by Morozhka144 / GUI2222")
     profile:AddStat({Name="Hub status",Get=function()return note~="" and note or "Ready"end})
-    profile:AddButton({Name="Unload IMP Hub",NoConfig=true,Callback=function()hub:Destroy()end})
+    profile:AddButton({Name="Unload Allen Scripts Hub",NoConfig=true,Callback=function()hub:Destroy()end})
     library.Folder="AllenScriptsUI"
     ui.Watermark.Visible=true
     hub.InterfaceControls=controls
@@ -229,13 +229,13 @@ source=source:gsub('or "Other experience"','or game.GameId==245662005 and "Jailb
 do
     local function replaceOnce(old,new)
         local a,b=source:find(old,1,true)
-        assert(a,"IMP Hub feature anchor is missing")
+        assert(a,"Allen Scripts Hub feature anchor is missing")
         source=source:sub(1,a-1)..new..source:sub(b+1)
     end
     if not source:find('Id="anti_stun"',1,true)then
         replaceOnce("local SOURCES={",[========[local SOURCES={
 AntiStun=[======[
--- IMP Hub / Ink Game local movement recovery.
+-- Allen Scripts Hub / Ink Game local movement recovery.
 assert(game.GameId==7008097940,"Open Ink Game first")
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
@@ -408,7 +408,7 @@ do
     assert(first,"Tug module end was not found")
     source=source:sub(1,a-1)..[========[Tug=[====[
 -- Ink Game Tug of War auto-pull, Potassium, v2.1
--- Starts OFF. Controlled only by the IMP Hub hub switch.
+-- Starts OFF. Controlled only by the Allen Scripts Hub hub switch.
 -- Uses the live game's QTE click callback; no direct remote spam.
 -- Re-run safely: the preceding instance disconnects itself.
 -- Diagnostic snapshot: getgenv().__INK_TUG_AUTO_PULL:GetSnapshot()

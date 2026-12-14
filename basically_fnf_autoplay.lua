@@ -1,4 +1,4 @@
--- IMP Hub: Basically FNF: Remix. Native lane input, hub controls only.
+-- Allen Scripts Hub: Basically FNF: Remix. Native lane input, hub controls only.
 assert(game.GameId==2443177453,"Open Basically FNF: Remix")
 assert(type(getfenv)=="function" and debug and type(debug.getupvalues)=="function","Executor requires getfenv and debug.getupvalues")
 local env=getgenv()

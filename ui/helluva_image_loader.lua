@@ -26,7 +26,7 @@ return function(library, kit, assets)
                     local folder = library.Folder .. "/HelluvaBoss"
                     local path = folder .. "/v2-" .. spec.File
                     if not isImage(FS.read(path)) then
-                        local mirror = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/" .. spec.File
+                        local mirror = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/" .. spec.File
                         local body = httpGet(mirror)
                         if not isImage(body) then body = httpGet(spec.Url) end
                         if not isImage(body) then return nil end

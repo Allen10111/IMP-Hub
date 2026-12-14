@@ -1,4 +1,4 @@
--- IMP Hub general hub. All features start OFF.
+-- Allen Scripts Hub general hub. All features start OFF.
 local SOURCES={
 AllenInterface=[======[
 --[[
@@ -4524,7 +4524,7 @@ end
 local HELLUVA_ASSETS = (function()
 -- Original online artwork; see assets/helluva/SOURCES.md.
 return {
-    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/imp-symbol-transparent.png" },
+    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/imp-symbol-transparent.png" },
     blitzo = { File = "blitzo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-blitzo.png?v=92063976456386340681795836510" },
     loona = { File = "loona.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-loona.png?v=165220374941660863481795836510" },
     moxxie = { File = "moxxie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-moxxie.png?v=173912194900443465881795836507" },
@@ -4566,7 +4566,7 @@ return function(library, kit, assets)
                     local folder = library.Folder .. "/HelluvaBoss"
                     local path = folder .. "/v2-" .. spec.File
                     if not isImage(FS.read(path)) then
-                        local mirror = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/" .. spec.File
+                        local mirror = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/" .. spec.File
                         local body = httpGet(mirror)
                         if not isImage(body) then body = httpGet(spec.Url) end
                         if not isImage(body) then return nil end
@@ -4592,7 +4592,7 @@ end
 end)()
 
 local buildHelluvaChrome = (function()
--- IMP Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+-- Allen Scripts Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
 return function(win, kit)
     local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
     local Theme = kit.Theme
@@ -4762,7 +4762,7 @@ return function(win, kit)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
         queueImage("cast", group)
-        local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
         local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)
@@ -4973,6 +4973,9 @@ function Library:CreateWindow(cfg)
     win._brandLogo = logo
     win._brandFallback = logoContent[3] or logoContent[1]
     win._brandTitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title, W = "SemiBold", TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    win._brandTitle.TextScaled, win._brandTitle.TextWrapped = true, true
+    win._brandTitle.TextTruncate = Enum.TextTruncate.None
+    win._brandTitleLimit = new("UITextSizeConstraint", { Parent = win._brandTitle, MinTextSize = 8, MaxTextSize = 17 })
     win._brandSubtitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = win.Subtitle, W = "Regular", TextSize = 12, TextColor3 = Theme.Dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
     onAccent(function() win._brandSubtitle.TextColor3 = win.ThemeName == "Helluva Boss" and Theme.Accent or Theme.Dim end)
     dragify(brand, Root, nil, function() win:_ClosePopup() end)
@@ -5726,10 +5729,11 @@ function Window:_ApplyThemeChrome()
     self.HeadH = helluva and 62 or HEAD_H
     self._brand.Size = UDim2.new(1, 0, 0, self.HeadH + 8)
     self._tabScroll.Position = UDim2.fromOffset(0, self.HeadH + 12)
-    self._brandTitle.Text = helluva and (self.Title == "IMP Hub" and "IMP HUB" or self.Title) or self.Title
+    self._brandTitle.Text = helluva and (self.Title == "Allen Scripts Hub" and "ALLEN SCRIPTS HUB" or self.Title) or self.Title
     self._brandTitle.FontFace = F(helluva and "Bold" or "SemiBold")
     self._brandTitle:SetAttribute("TS0", helluva and 15 or 17)
     self._brandTitle.TextSize = math.floor((helluva and 15 or 17) * Library._TextScale + 0.5)
+    self._brandTitleLimit.MaxTextSize = self._brandTitle.TextSize
     self._brandSubtitle.Text = helluva and "HELLUVA BOSS" or self.Subtitle
     self._brandSubtitle.FontFace = F(helluva and "Bold" or "Regular")
     self._brandSubtitle:SetAttribute("TS0", helluva and 10 or 12)
@@ -5845,6 +5849,7 @@ function Window:SetTextScale(k)
         local base = TEXT_CLASSES[d.ClassName] and d:GetAttribute("TS0")
         if base then d.TextSize = math.floor(base * Library._TextScale + 0.5) end
     end
+    self._brandTitleLimit.MaxTextSize = self._brandTitle.TextSize
 end
 
 -- animated accent border around the window
@@ -6933,7 +6938,7 @@ return Library
 ]======],
 Tug=[====[
 -- Ink Game Tug of War auto-pull, Potassium, v2.0
--- Starts OFF. Controlled only by the IMP Hub hub switch.
+-- Starts OFF. Controlled only by the Allen Scripts Hub hub switch.
 -- Uses the live game's QTE click callback; no direct remote spam.
 -- Re-run safely: the preceding instance disconnects itself.
 -- Diagnostic snapshot: getgenv().__INK_TUG_AUTO_PULL:GetSnapshot()
@@ -7567,7 +7572,7 @@ return State
 ]====],
 
 BladeParry=[====[
--- IMP Hub: Experimental Blade Ball auto parry, disabled.
+-- Allen Scripts Hub: Experimental Blade Ball auto parry, disabled.
 error("Auto Parry disabled after a BAC anti-cheat kick during testing")
 assert(game.GameId==4777817887,"Open Blade Ball")
 local VirtualInput=game:GetService("VirtualInputManager")
@@ -7677,7 +7682,7 @@ return S
 
 ]====],
 BladeBeep=[====[
--- IMP Hub: Blade Ball red-ball sound notice. No automatic input.
+-- Allen Scripts Hub: Blade Ball red-ball sound notice. No automatic input.
 assert(game.GameId==4777817887,"Open Blade Ball")
 local env=getgenv()
 if env.__BLADE_BALL_BEEP then env.__BLADE_BALL_BEEP:Destroy()end
@@ -7765,7 +7770,7 @@ return S
 
 ]====],
 FNP=[====[
--- IMP Hub: Friday Night Partying native note scheduler. Hub only.
+-- Allen Scripts Hub: Friday Night Partying native note scheduler. Hub only.
 assert(game.GameId==10258128048,"Open Friday Night Partying")
 assert(debug and type(debug.getupvalues)=="function" and type(debug.getconstants)=="function" and type(getconnections)=="function" and type(getgc)=="function","Executor needs getgc, getconnections and debug inspection")
 local env=getgenv()
@@ -7901,7 +7906,7 @@ return state
 
 ]====],
 BFNF=[====[
--- IMP Hub: Basically FNF: Remix. Native lane input, hub controls only.
+-- Allen Scripts Hub: Basically FNF: Remix. Native lane input, hub controls only.
 assert(game.GameId==2443177453,"Open Basically FNF: Remix")
 assert(type(getfenv)=="function" and debug and type(debug.getupvalues)=="function","Executor requires getfenv and debug.getupvalues")
 local env=getgenv()
@@ -8114,7 +8119,7 @@ return state
 
 ]====],
 Shindo=[====[
--- IMP Hub: Shindo Life native local movement evasions. Hub controlled, starts OFF.
+-- Allen Scripts Hub: Shindo Life native local movement evasions. Hub controlled, starts OFF.
 -- Combat values and projectile motion are replicated evidence; range envelopes
 -- are defensive heuristics, not a copy of server hitboxes or invulnerability.
 if game.GameId ~= 1511883870 then return end
@@ -9031,7 +9036,7 @@ return state
 ]====],
 Dodge=[====[
 -- Ink Game uncertainty-aware intent-ensemble auto dodge v8.06 (hub)
--- The IMP Hub hub controls this engine. It starts OFF.
+-- The Allen Scripts Hub hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
 --
@@ -22551,7 +22556,7 @@ State.HubOnly = true
 return State
 ]====],
 Rosu=[====[
--- IMP Hub / rosu!mania autoplay. Blank button or F6; starts OFF.
+-- Allen Scripts Hub / rosu!mania autoplay. Blank button or F6; starts OFF.
 if game.GameId~=3405992067 then warn("[Rosu Autoplay] Open rosu!mania first");return end
 if type(getsenv)~="function" or not debug or type(debug.getupvalues)~="function" then
     warn("[Rosu Autoplay] Script-environment inspection is required");return
@@ -22836,7 +22841,7 @@ end
 state.HubOnly=true
 env.__FF_AUTOPLAY=state
 state:SetEnabled(false)
-print("[FF Autoplay] Loaded OFF. Controlled by the IMP Hub hub switch.")
+print("[FF Autoplay] Loaded OFF. Controlled by the Allen Scripts Hub hub switch.")
 
 
 ]====]);assert(fn,err);fn()
@@ -22887,7 +22892,7 @@ end)
 
 ]=====],
 Duels=[====[
--- IMP Hub: Funky Duels native autoplay. Starts OFF.
+-- Allen Scripts Hub: Funky Duels native autoplay. Starts OFF.
 assert(game.GameId==10766630653,"Open Funky Duels to use this script")
 assert(debug and type(debug.getupvalues)=="function","Executor requires debug.getupvalues")
 local env=getgenv()
@@ -22994,7 +22999,7 @@ return state
 
 ]====],
 MMM=[====[
--- IMP Hub: Monday Morning Misery. Hub-controlled native lane autoplay.
+-- Allen Scripts Hub: Monday Morning Misery. Hub-controlled native lane autoplay.
 assert(game.GameId==2802559498,"Open Monday Morning Misery")
 assert(type(getgc)=="function" and debug and type(debug.getupvalues)=="function" and type(debug.info)=="function","Executor requires getgc, debug.getupvalues and debug.info")
 local env=getgenv()
@@ -27587,7 +27592,7 @@ return M:Create(MODE)
 ]====],
 HNS=[====[
 return function(MODE)
--- IMP Hub Hide & Seek suite. MODE is supplied by the hub build.
+-- Allen Scripts Hub Hide & Seek suite. MODE is supplied by the hub build.
 -- Scoped map index, native movement/actions, reversible local modifications.
 assert(game.GameId==7008097940,"Open Ink Game to use Hide & Seek")
 local Players=game:GetService("Players")
@@ -28184,7 +28189,7 @@ end
 
 ]====],
 }
--- IMP Hub general hub. Feature sources are bundled by the build script.
+-- Allen Scripts Hub general hub. Feature sources are bundled by the build script.
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local LP=Players.LocalPlayer
@@ -28348,7 +28353,7 @@ local function change(feature)
     task.spawn(function()
         local ok,err=pcall(function()
             if feature.Id=="forsakenconsole" then
-                local url="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/allens_forsaken.lua"
+                local url="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allens_forsaken.lua"
                 local source=game:HttpGet(url.."?_="..tostring(os.time()).."-"..tostring(math.random(100000,999999)))
                 if hub.Destroyed then return end
                 assert(type(source)=="string" and source:find("%S"),"Forsaken download was empty")
@@ -28374,7 +28379,7 @@ local function change(feature)
                     if childPanel then childPanel.Visible=true end
                 end
             elseif feature.Id=="hajimeconsole" then
-                local url="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/hajime_rising.lua"
+                local url="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/hajime_rising.lua"
                 local source=game:HttpGet(url.."?_="..tostring(os.time()).."-"..tostring(math.random(100000,999999)))
                 if hub.Destroyed then return end
                 assert(type(source)=="string" and source:find("%S"),"Hajime Rising download was empty")
@@ -28417,7 +28422,7 @@ local function change(feature)
             end
             note=feature.Name.." updated."
         end)
-        if not ok then note=tostring(err):sub(1,140);warn("[IMP Hub] "..tostring(err)) end
+        if not ok then note=tostring(err):sub(1,140);warn("[Allen Scripts Hub] "..tostring(err)) end
         hub.Busy[feature.Id]=nil
     end)
 end
@@ -28453,13 +28458,13 @@ local window=rounded(create("Frame",{Name="Window",BackgroundColor3=C.BG,BorderS
 create("UIStroke",{Color=C.Line,Thickness=1},window)
 local header=create("Frame",{Name="DragHandle",BackgroundTransparency=1,Active=true},window)
 local logo=label(window,"◇",30)
-local title=label(window,"IMP HUB",15);title.Font=Enum.Font.GothamBold
+local title=label(window,"ALLEN SCRIPTS HUB",15);title.Font=Enum.Font.GothamBold
 local subtitle=label(window,"SCRIPT LIBRARY · BUILD R56",10);subtitle.TextColor3=C.Muted
 local minimize=button(window,"—");minimize.Name="Minimize"
 local maximize=button(window,"□");maximize.Name="Maximize"
 local close=button(window,"×");close.Name="Close"
 for _,b in ipairs({minimize,maximize,close})do b.BackgroundTransparency=1;b.TextSize=19 end
-local launcher=button(root,"IMP");launcher.Name="OpenHub";launcher.Font=Enum.Font.GothamBold
+local launcher=button(root,"AS");launcher.Name="OpenHub";launcher.Font=Enum.Font.GothamBold
 place(launcher,18,220,46,46)
 create("UIStroke",{Color=C.Line,Thickness=1},launcher)
 local gameSelect=button(window,gameName.."  v");gameSelect.Name="ChooseGame";gameSelect.TextSize=12
@@ -28779,10 +28784,10 @@ task.spawn(function()
         task.wait(.25)
     end
 end)
-print("[IMP Hub] Black tabbed hub loaded; features OFF.")
+print("[Allen Scripts Hub] Black tabbed hub loaded; features OFF.")
 
 
--- IMP Hub presentation adapter for MoroElite (GUI2222).
+-- Allen Scripts Hub presentation adapter for MoroElite (GUI2222).
 do
     local libraryFactory, libraryError=loadstring(SOURCES.AllenInterface,"AllenScripts/MoroElite")
     assert(libraryFactory,libraryError)
@@ -28790,11 +28795,11 @@ do
     library.Folder="AllenScriptsUI"
     if hub.Destroyed then library:Unload();return end
     local ui=library:CreateWindow({
-        Title="IMP Hub",Subtitle="Allen10111 · "..gameName,
+        Title="Allen Scripts Hub",Subtitle="Allen10111 · "..gameName,
         Logo=false,Art=false,MenuArt=false,OpenControl="Button",
         ToggleKey=Enum.KeyCode.RightShift,TopButtons={},
         LoaderSound=false,NotifySound=false,Blur=false,
-        TeleportUrl="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/imp_hub.lua",
+        TeleportUrl="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua",
         ExecuteOnTeleport=false,
     })
     hub.Interface=ui;hub.InterfaceLibrary=library
@@ -28882,12 +28887,12 @@ do
         if not settingsReady then settingsReady=true;ui:AddSettingsTab()end
         ui:SelectTab(tab)
     end
-    local profile=ui:GetProfileTab():Column("right"):CreateSection({Name="IMP Hub",Icon="sparkles"})
-    profile:AddLabel("IMP Hub · Allen10111")
-    profile:AddLabel("github.com/Allen10111/IMP-Hub")
+    local profile=ui:GetProfileTab():Column("right"):CreateSection({Name="Allen Scripts Hub",Icon="sparkles"})
+    profile:AddLabel("Allen Scripts Hub · Allen10111")
+    profile:AddLabel("github.com/Allen10111/allen-scripts")
     profile:AddLabel("Interface: MoroElite by Morozhka144 / GUI2222")
     profile:AddStat({Name="Hub status",Get=function()return note~="" and note or "Ready"end})
-    profile:AddButton({Name="Unload IMP Hub",NoConfig=true,Callback=function()hub:Destroy()end})
+    profile:AddButton({Name="Unload Allen Scripts Hub",NoConfig=true,Callback=function()hub:Destroy()end})
     library.Folder="AllenScriptsUI"
     hub.InterfaceControls=controls
     hub.SelectGame=function(_,name)if seen[name]then buildGame(name)end end

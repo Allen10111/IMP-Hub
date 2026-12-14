@@ -4,7 +4,7 @@ return function(ui, library, providedController)
     local controller = providedController
     if not controller then
         -- Keep the UI and engine API together when the raw main branch is cached.
-        local source = game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/a5e7f13075083b963e2d324e5555343e81db8e5f/universal_sword_flick.lua")
+        local source = game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/a5e7f13075083b963e2d324e5555343e81db8e5f/universal_sword_flick.lua")
         controller = assert(loadstring(source, "AllenScripts/SwordFlick"))()
     end
     if type(controller.SetDurationMs) ~= "function" then

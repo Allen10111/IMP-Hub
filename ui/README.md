@@ -1,4 +1,4 @@
-# IMP Hub unified interface
+# Allen Scripts Hub unified interface
 
 Classic is the default and restores the original black-and-white palette, white accent and compact layout. Choose Helluva Boss under Customization → Interface → Theme to enable its colors and artwork. Existing profiles from the forced Helluva rollout return to Classic once; later explicit theme selections remain saved. The legacy Black preference maps to Classic.
 
@@ -6,7 +6,7 @@ The Helluva Boss preset uses original online artwork: SpindleHorse portraits, lo
 
 Run `node ui/build_helluva_ui.mjs` from the repository root after changing the Helluva components or shared library. It embeds the component sources and synchronizes the backend's bundled `AllenInterface` with the standalone library.
 
-allen_scripts_hub.lua detects the game and opens its game entry script directly. Generic games use top-level tabs from the shared runtime. Forsaken and Hajime Rising entries now prepare their original backend source with explicit UI control metadata, then display the same MoroElite-based IMP Hub interface via ui/dedicated_game_interface.lua. Their gameplay adapters remain unchanged.
+allen_scripts_hub.lua detects the game and opens its game entry script directly. Generic games use top-level tabs from the shared runtime. Forsaken and Hajime Rising entries now prepare their original backend source with explicit UI control metadata, then display the same MoroElite-based Allen Scripts Hub interface via ui/dedicated_game_interface.lua. Their gameplay adapters remain unchanged.
 
 The preparation is idempotent and validates its source anchors before executing anything. Original standalone backend files remain preserved. Their game entry files provide the unified interface when launched through the universal loadstring.
 

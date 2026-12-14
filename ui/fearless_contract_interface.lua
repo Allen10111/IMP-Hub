@@ -1,9 +1,9 @@
 -- Built by Olivia — https://discord.gg/ojailbreaks
 return function(app, library, root)
-    local ui = library:CreateWindow({Title = "IMP Hub", Subtitle = "Allen10111 · Fearless Contract",
+    local ui = library:CreateWindow({Title = "Allen Scripts Hub", Subtitle = "Allen10111 · Fearless Contract",
         Logo = false, Art = false, MenuArt = false, OpenControl = "Button", TopButtons = {"bell", "settings"},
         ToggleKey = Enum.KeyCode.RightShift, LoaderSound = false, NotifySound = false, Blur = false,
-        TeleportUrl = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/imp_hub.lua",
+        TeleportUrl = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua",
         ExecuteOnTeleport = false})
     ui.Gui.Name = "AllenScripts_FearlessContract"
     ui.Gui.DisplayOrder = 1000020
@@ -120,11 +120,11 @@ return function(app, library, root)
     setting(movement, "JumpVelocity", "Jump Velocity", "Upward velocity applied on each accepted jump request.")
     setting(movement, "JumpCooldownMs", "Jump Interval", "Minimum time between accepted jump requests.")
     movement:AddStat({Name = "Accepted jumps", Get = function() return tostring(app:GetSnapshot().Jumps) end})
-    local profile = ui:GetProfileTab():Column("right"):CreateSection({Name = "IMP Hub", Icon = "sparkles"})
-    profile:AddLabel("IMP Hub · Fearless Contract")
+    local profile = ui:GetProfileTab():Column("right"):CreateSection({Name = "Allen Scripts Hub", Icon = "sparkles"})
+    profile:AddLabel("Allen Scripts Hub · Fearless Contract")
     profile:AddLabel("Built by Olivia — https://discord.gg/ojailbreaks")
     profile:AddStat({Name = "Status", Get = function() local s = app:GetSnapshot(); return s.Error ~= "" and s.Error or "Ready · features start OFF" end})
-    profile:AddButton({Name = "Unload IMP Hub", NoConfig = true, Callback = function() app:Destroy() end})
+    profile:AddButton({Name = "Unload Allen Scripts Hub", NoConfig = true, Callback = function() app:Destroy() end})
     local function optionalTab(path, label, assign)
         task.spawn(function()
             local ok, result = pcall(function()
@@ -133,7 +133,7 @@ return function(app, library, root)
                 return assert(loadstring(source, "AllenScripts/" .. label))()(ui, library)
             end)
             if ok and result and assign then assign(result)
-            elseif not ok and not app.Destroyed then warn("[IMP Hub " .. label .. "] " .. tostring(result)) end
+            elseif not ok and not app.Destroyed then warn("[Allen Scripts Hub " .. label .. "] " .. tostring(result)) end
         end)
     end
     optionalTab("ui/universal_tab.lua", "Universal", function(panel) app.Universal = panel; tabs.Universal = panel.Tab end)

@@ -3,7 +3,7 @@ return function(source,gameName)
     source=source:gsub("\r\n","\n")
     if gameName=="Hajime Rising"then
         local resourcePreparer=(function()
--- IMP Hub independent hunger, thirst and energy controllers.
+-- Allen Scripts Hub independent hunger, thirst and energy controllers.
 return function(source)
  source=source:gsub("\r\n","\n")
  if source:find("AutoThirst = false",1,true)then return source end
@@ -40,8 +40,8 @@ end
     if source:find("ui/dedicated_game_interface.lua",1,true)then return source end
     local function replace(old,new)
         local a,b=source:find(old,1,true)
-        assert(a,"IMP Hub UI source anchor changed: "..old:sub(1,70))
-        assert(not source:find(old,b+1,true),"IMP Hub UI source anchor is ambiguous")
+        assert(a,"Allen Scripts Hub UI source anchor changed: "..old:sub(1,70))
+        assert(not source:find(old,b+1,true),"Allen Scripts Hub UI source anchor is ambiguous")
         source=source:sub(1,a-1)..new..source:sub(b+1)
     end
     if gameName=="Forsaken"then
@@ -50,7 +50,7 @@ end
         {"end)\nlocal unload=button(pages.Settings,\"Unload and restore\"","end\nconnect(save.Activated,c.SavePreferences)\nlocal unload=button(pages.Settings,\"Unload and restore\""},
         }
         for _,edit in ipairs(edits)do replace(edit[1],edit[2])end
-        return source.."\ngui.Enabled=false\nlocal bridgeSource=game:HttpGet(\"https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/dedicated_game_interface.lua?build=r60&t=\"..tostring(os.time()))\nlocal bridgeFactory,bridgeError=loadstring(bridgeSource,\"AllenScripts/DedicatedUI\")\nassert(bridgeFactory,bridgeError)\nbridgeFactory()(c,\"Forsaken\")\nreturn c\n"
+        return source.."\ngui.Enabled=false\nlocal bridgeSource=game:HttpGet(\"https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/dedicated_game_interface.lua?build=r60&t=\"..tostring(os.time()))\nlocal bridgeFactory,bridgeError=loadstring(bridgeSource,\"AllenScripts/DedicatedUI\")\nassert(bridgeFactory,bridgeError)\nbridgeFactory()(c,\"Forsaken\")\nreturn c\n"
     elseif gameName=="Hajime Rising"then
         local edits={
         {"local App = { Alive = true,","local App = { UIControls={}, UICards={}, UIPageRoots={}, Alive = true,"},
@@ -64,7 +64,7 @@ end
         {"            return frame\n        end\n        local function input","            App.UICards[frame]={Title=title,Tab=App.UIPageRoots[parent] or \"Training\"}\n            return frame\n        end\n        local function input"},
         }
         for _,edit in ipairs(edits)do replace(edit[1],edit[2])end
-        replace("\nreturn App","\nApp.Gui.Enabled=false\nlocal bridgeSource=game:HttpGet(\"https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/dedicated_game_interface.lua?build=r60&t=\"..tostring(os.time()))\nlocal bridgeFactory,bridgeError=loadstring(bridgeSource,\"AllenScripts/DedicatedUI\")\nassert(bridgeFactory,bridgeError)\nbridgeFactory()(App,\"Hajime Rising\")\nreturn App\n")
+        replace("\nreturn App","\nApp.Gui.Enabled=false\nlocal bridgeSource=game:HttpGet(\"https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/dedicated_game_interface.lua?build=r60&t=\"..tostring(os.time()))\nlocal bridgeFactory,bridgeError=loadstring(bridgeSource,\"AllenScripts/DedicatedUI\")\nassert(bridgeFactory,bridgeError)\nbridgeFactory()(App,\"Hajime Rising\")\nreturn App\n")
         return source
     end
     error("Unknown dedicated game interface: "..tostring(gameName))

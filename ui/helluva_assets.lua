@@ -1,6 +1,6 @@
 -- Original online artwork; see assets/helluva/SOURCES.md.
 return {
-    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/imp-symbol-transparent.png" },
+    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/imp-symbol-transparent.png" },
     blitzo = { File = "blitzo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-blitzo.png?v=92063976456386340681795836510" },
     loona = { File = "loona.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-loona.png?v=165220374941660863481795836510" },
     moxxie = { File = "moxxie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-moxxie.png?v=173912194900443465881795836507" },

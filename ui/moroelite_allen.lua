@@ -4521,7 +4521,7 @@ end
 local HELLUVA_ASSETS = (function()
 -- Original online artwork; see assets/helluva/SOURCES.md.
 return {
-    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/imp-symbol-transparent.png" },
+    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/imp-symbol-transparent.png" },
     blitzo = { File = "blitzo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-blitzo.png?v=92063976456386340681795836510" },
     loona = { File = "loona.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-loona.png?v=165220374941660863481795836510" },
     moxxie = { File = "moxxie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-moxxie.png?v=173912194900443465881795836507" },
@@ -4563,7 +4563,7 @@ return function(library, kit, assets)
                     local folder = library.Folder .. "/HelluvaBoss"
                     local path = folder .. "/v2-" .. spec.File
                     if not isImage(FS.read(path)) then
-                        local mirror = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/" .. spec.File
+                        local mirror = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/" .. spec.File
                         local body = httpGet(mirror)
                         if not isImage(body) then body = httpGet(spec.Url) end
                         if not isImage(body) then return nil end
@@ -4589,7 +4589,7 @@ end
 end)()
 
 local buildHelluvaChrome = (function()
--- IMP Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+-- Allen Scripts Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
 return function(win, kit)
     local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
     local Theme = kit.Theme
@@ -4759,7 +4759,7 @@ return function(win, kit)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
         queueImage("cast", group)
-        local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
         local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)
@@ -4970,6 +4970,9 @@ function Library:CreateWindow(cfg)
     win._brandLogo = logo
     win._brandFallback = logoContent[3] or logoContent[1]
     win._brandTitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title, W = "SemiBold", TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    win._brandTitle.TextScaled, win._brandTitle.TextWrapped = true, true
+    win._brandTitle.TextTruncate = Enum.TextTruncate.None
+    win._brandTitleLimit = new("UITextSizeConstraint", { Parent = win._brandTitle, MinTextSize = 8, MaxTextSize = 17 })
     win._brandSubtitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = win.Subtitle, W = "Regular", TextSize = 12, TextColor3 = Theme.Dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
     onAccent(function() win._brandSubtitle.TextColor3 = win.ThemeName == "Helluva Boss" and Theme.Accent or Theme.Dim end)
     dragify(brand, Root, nil, function() win:_ClosePopup() end)
@@ -5723,10 +5726,11 @@ function Window:_ApplyThemeChrome()
     self.HeadH = helluva and 62 or HEAD_H
     self._brand.Size = UDim2.new(1, 0, 0, self.HeadH + 8)
     self._tabScroll.Position = UDim2.fromOffset(0, self.HeadH + 12)
-    self._brandTitle.Text = helluva and (self.Title == "IMP Hub" and "IMP HUB" or self.Title) or self.Title
+    self._brandTitle.Text = helluva and (self.Title == "Allen Scripts Hub" and "ALLEN SCRIPTS HUB" or self.Title) or self.Title
     self._brandTitle.FontFace = F(helluva and "Bold" or "SemiBold")
     self._brandTitle:SetAttribute("TS0", helluva and 15 or 17)
     self._brandTitle.TextSize = math.floor((helluva and 15 or 17) * Library._TextScale + 0.5)
+    self._brandTitleLimit.MaxTextSize = self._brandTitle.TextSize
     self._brandSubtitle.Text = helluva and "HELLUVA BOSS" or self.Subtitle
     self._brandSubtitle.FontFace = F(helluva and "Bold" or "Regular")
     self._brandSubtitle:SetAttribute("TS0", helluva and 10 or 12)
@@ -5842,6 +5846,7 @@ function Window:SetTextScale(k)
         local base = TEXT_CLASSES[d.ClassName] and d:GetAttribute("TS0")
         if base then d.TextSize = math.floor(base * Library._TextScale + 0.5) end
     end
+    self._brandTitleLimit.MaxTextSize = self._brandTitle.TextSize
 end
 
 -- animated accent border around the window
