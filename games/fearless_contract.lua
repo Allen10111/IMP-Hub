@@ -2,7 +2,7 @@
 -- IMP Hub / Fearless Contract entry point. All gameplay features start OFF.
 assert(game.GameId == 10768266283, "Open Fearless Contract first")
 -- Keep the interface and controller API on one release revision.
-local root = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/6c0dd3a9a45b185ad87610131254f0f536b0982a/"
+local root = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/4ed2b7b838274df00558607d45df051d0cedfbeb/"
 local function loadModule(path)
     local source = game:HttpGet(root .. path)
     return assert(loadstring(source, "AllenScripts/" .. path))()
