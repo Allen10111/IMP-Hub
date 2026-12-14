@@ -15,9 +15,12 @@ const first = source.indexOf(start), last = source.indexOf(end, first);
 if (first < 0 || last < 0) throw Error('Helluva component boundaries missing');
 const chrome = [
   await wrap('helluva_assets.lua', 'HELLUVA_ASSETS'),
+  await wrap('helluva_animations.lua', 'HELLUVA_ANIMATIONS'),
+  'for _, clip in ipairs(HELLUVA_ANIMATIONS) do HELLUVA_ASSETS[clip.Key] = { File = clip.File, Url = clip.Url, Preload = true } end',
+  await wrap('helluva_sprite_player.lua', 'buildHelluvaSpritePlayer'),
   await wrap('helluva_image_loader.lua', 'buildHelluvaImageLoader'),
   await wrap('helluva_chrome.lua', 'buildHelluvaChrome'),
-  'local loadHelluvaImage = buildHelluvaImageLoader(Library, { FS = FS, httpGet = httpGet, isImage = isImage }, HELLUVA_ASSETS)',
+  'local loadHelluvaImage = buildHelluvaImageLoader(Library, { FS = FS, httpGet = httpGet, isImage = isImage, preload = function(id) local provider = S("ContentProvider") provider:PreloadAsync({ id }) return provider:GetAssetFetchStatus(id) == Enum.AssetFetchStatus.Success end }, HELLUVA_ASSETS)',
 ].join('\n');
 source = source.slice(0, first) + start + '\n' + chrome + '\n' + source.slice(last);
 await writeFile(uiPath, source, 'utf8');
