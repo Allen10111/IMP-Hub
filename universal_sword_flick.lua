@@ -8,8 +8,7 @@ local env = type(getgenv) == "function" and getgenv() or _G
 local previous = env.__ALLEN_SWORD_FLICK
 if previous and type(previous.Destroy) == "function" then previous:Destroy() end
 
-local State = {HubOnly = true, Enabled = false, Destroyed = false, Speed = 1, Angle = 45, Status = "Off", Flicks = 0}
-local BASE_DURATION = 0.24
+local State = {HubOnly = true, Enabled = false, Destroyed = false, DurationMs = 240, Angle = 45, Status = "Off", Flicks = 0}
 local binding = "AllenSwordFlick_" .. HttpService:GenerateGUID(false)
 local beforeBinding, afterBinding = binding .. "_Before", binding .. "_After"
 local active, character = nil, nil
@@ -31,19 +30,6 @@ local function clearLegacy(container)
 end
 clearLegacy(player.Character)
 clearLegacy(player:FindFirstChildOfClass("Backpack"))
-
-local swordNames = {"sword", "blade", "katana", "saber", "sabre", "rapier", "cutlass", "dagger",
-    "cleaver", "windforce", "darkheart", "illumina", "venomshank", "firebrand", "icedagger", "ghostwalker"}
-local function isSword(tool)
-    if not tool:IsA("Tool") then return false end
-    local override = tool:GetAttribute("AllenSwordFlick")
-    if override ~= nil then return override == true end
-    local name = tool.Name:lower():gsub("[%s_%-]", "")
-    for _, word in ipairs(swordNames) do
-        if name:find(word, 1, true) then return true end
-    end
-    return tool:FindFirstChild("SwordSlash", true) ~= nil or tool:FindFirstChild("SwordLunge", true) ~= nil
-end
 
 local function clearCameraOffset(flick)
     if flick.lastApplied and flick.camera.Parent and flick.camera.CFrame == flick.lastApplied then
@@ -104,8 +90,8 @@ local function activate(tool)
         if active ~= flick then return end
         clearCameraOffset(flick)
         if not valid(flick) then stopFlick(); return end
-        -- Integrate speed so moving the slider mid-flick never jumps the phase backwards.
-        flick.progress = math.min(1, flick.progress + math.clamp(dt, 0, 1) * State.Speed / BASE_DURATION)
+        -- Integrate time so changing duration mid-flick never jumps the phase backwards.
+        flick.progress = math.min(1, flick.progress + math.clamp(dt, 0, 1) * 1000 / State.DurationMs)
         if flick.progress >= 1 then stopFlick(); return end
         flick.angle = angleAt(flick.progress, flick.amplitude)
         flick.root.CFrame = CFrame.new(flick.root.Position) * CFrame.Angles(0, flick.angle, 0) * flick.rotation
@@ -127,7 +113,8 @@ local function unbindTool(tool)
 end
 
 local function bindTool(tool)
-    if tools[tool] or not isSword(tool) then return end
+    -- Tool has no universal sword-type marker; bind activation without name assumptions.
+    if tools[tool] or not tool:IsA("Tool") then return end
     local old = tool:FindFirstChild("__OliviaSwordFlick")
     if old then old:Destroy() end
     tools[tool] = {
@@ -152,10 +139,10 @@ local function watchCharacter(c)
     State.Status = "Ready · activate a sword"
 end
 
-function State:SetSpeed(value)
+function State:SetDurationMs(value)
     value = tonumber(value)
     if self.Destroyed or not value or value ~= value or value == math.huge or value == -math.huge then return false end
-    self.Speed = math.clamp(value, 0.25, 4)
+    self.DurationMs = math.clamp(math.floor(value + 0.5), 60, 2000)
     return true
 end
 
@@ -176,8 +163,8 @@ function State:SetEnabled(value)
 end
 
 function State:GetSnapshot()
-    return {Enabled = self.Enabled, Status = self.Status, Speed = self.Speed, Angle = self.Angle,
-        Duration = BASE_DURATION / self.Speed, Flicks = self.Flicks, Flicking = active ~= nil}
+    return {Enabled = self.Enabled, Status = self.Status, DurationMs = self.DurationMs, Angle = self.Angle,
+        Duration = self.DurationMs / 1000, Flicks = self.Flicks, Flicking = active ~= nil}
 end
 
 function State:Destroy()

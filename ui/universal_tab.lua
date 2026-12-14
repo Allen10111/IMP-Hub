@@ -22,18 +22,18 @@ return function(ui, library, providedController)
     local section = tab:Column("left"):CreateSection({Name = "Sword Flick", Icon = "swords"})
     state.Toggle = section:AddToggle({
         Name = "Sword Flick", Description = "On sword activation: character + camera left, right, then centre.",
-        Tooltip = "Recognizes sword names and classic sword markers. Stops on unequip or OFF.",
+        Tooltip = "Works with any equipped Tool, including custom-named swords. Stops on unequip or OFF.",
         Default = false, NoConfig = true, NoFastMenu = true,
         Callback = function(value)
             if not state.Destroyed then controller:SetEnabled(value) end
         end,
     })
-    state.SpeedSlider = section:AddSlider({
-        Name = "Flick Speed", Min = 0.25, Max = 4, Default = controller.Speed,
-        Decimals = 2, Suffix = "x", NoConfig = true,
-        Tooltip = "Higher is faster. 1x = 0.24 seconds; 4x = 0.06 seconds.",
+    state.DurationSlider = section:AddSlider({
+        Name = "Flick Duration", Min = 60, Max = 2000, Default = controller.DurationMs,
+        Decimals = 0, Suffix = " ms", NoConfig = true,
+        Tooltip = "Total time for left, right, then centre. Lower is faster. Default: 240 ms.",
         Callback = function(value)
-            if not state.Destroyed then controller:SetSpeed(value) end
+            if not state.Destroyed then controller:SetDurationMs(value) end
         end,
     })
     state.AngleSlider = section:AddSlider({
@@ -46,7 +46,7 @@ return function(ui, library, providedController)
     })
     section:AddStat({Name = "Flick status", Get = function()
         local snapshot = controller:GetSnapshot()
-        return string.format("%s · %.0f° · %.2fx · %.2fs", snapshot.Status, snapshot.Angle, snapshot.Speed, snapshot.Duration)
+        return string.format("%s · %.0f° · %d ms", snapshot.Status, snapshot.Angle, snapshot.DurationMs)
     end})
     return state
 end
