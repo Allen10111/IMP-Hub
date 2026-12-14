@@ -30,7 +30,7 @@ end
 -- Library state
 ----------------------------------------------------------------------
 local Library = {
-    Version = "2.0.0",
+    Version = "2.1.0-helluva",
     Folder = "AllenScriptsUI",
     SoundNames = { "Soft", "Payment", "Tuntun", "Voiced", "Litvin", "Vibe", "Warn", "Error" },
     SoundFiles = {
@@ -81,17 +81,17 @@ local IMG_GLOW = "rbxassetid://8992230677"
 
 local rgb = Color3.fromRGB
 local Theme = {
-    Bg = rgb(0, 0, 0),
-    Side = rgb(7, 7, 7),
-    Card = rgb(13, 13, 13),
-    Field = rgb(21, 21, 21),
-    FieldHover = rgb(30, 30, 30),
-    Popup = rgb(15, 15, 15),
-    Off = rgb(42, 42, 42),
-    Text = rgb(240, 240, 240),
-    Sub = rgb(152, 152, 152),
-    Dim = rgb(98, 98, 98),
-    Accent = rgb(240, 240, 240),
+    Bg = rgb(14, 9, 18),
+    Side = rgb(22, 11, 23),
+    Card = rgb(31, 17, 30),
+    Field = rgb(43, 23, 39),
+    FieldHover = rgb(58, 30, 48),
+    Popup = rgb(35, 18, 33),
+    Off = rgb(74, 44, 61),
+    Text = rgb(255, 242, 230),
+    Sub = rgb(199, 164, 181),
+    Dim = rgb(151, 116, 139),
+    Accent = rgb(242, 64, 82),
     Good = rgb(60, 220, 130),
     Warn = rgb(255, 186, 60),
     Bad = rgb(255, 77, 95),
@@ -107,6 +107,7 @@ local function pal(t)
     return out
 end
 Library.Themes = {
+    pal({ "Helluva Boss", { 14, 9, 18 }, { 22, 11, 23 }, { 31, 17, 30 }, { 43, 23, 39 }, { 58, 30, 48 }, { 35, 18, 33 }, { 74, 44, 61 }, { 255, 242, 230 }, { 199, 164, 181 }, { 151, 116, 139 } }),
     pal({ "Black", { 0, 0, 0 }, { 7, 7, 7 }, { 13, 13, 13 }, { 21, 21, 21 }, { 30, 30, 30 }, { 15, 15, 15 }, { 42, 42, 42 }, { 240, 240, 240 }, { 152, 152, 152 }, { 98, 98, 98 } }),
     pal({ "Midnight", { 10, 10, 14 }, { 14, 14, 19 }, { 19, 19, 26 }, { 26, 26, 35 }, { 34, 34, 46 }, { 21, 21, 29 }, { 46, 46, 60 }, { 242, 242, 250 }, { 156, 156, 178 }, { 100, 100, 122 } }),
     pal({ "Abyss", { 4, 4, 6 }, { 8, 8, 10 }, { 13, 13, 16 }, { 20, 20, 24 }, { 28, 28, 34 }, { 15, 15, 18 }, { 40, 40, 48 }, { 240, 240, 245 }, { 150, 150, 160 }, { 95, 95, 105 } }),
@@ -123,6 +124,7 @@ local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local IS_MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
 
 Library.Accents = {
+    { "Hellfire", rgb(242, 64, 82) }, { "Stolas", rgb(157, 127, 239) }, { "Loona", rgb(170, 208, 233) }, { "I.M.P. Gold", rgb(248, 190, 103) },
     { "Emerald", rgb(46, 204, 113) }, { "Cyan", rgb(0, 210, 230) }, { "Purple", rgb(140, 100, 255) },
     { "Crimson", rgb(225, 35, 70) }, { "Ocean", rgb(40, 120, 255) }, { "Gold", rgb(255, 196, 50) },
     { "Orange", rgb(255, 140, 40) }, { "Pink", rgb(255, 110, 185) }, { "Magenta", rgb(240, 40, 210) },
@@ -147,6 +149,7 @@ local function initState()
     Library._OnUnload = {}
     Library._History = {}
     Library._Scale = 1
+    Library._ThemePrefs = nil
     Library._Listening = nil
     Library._soundCache = {}
     Library._queued = false
@@ -2105,6 +2108,24 @@ function Library:SavePrefs(t)
     return FS.write(self.Folder .. "/Settings.json", HttpService:JSONEncode(t))
 end
 
+-- Apply the new design once; later personal changes remain saved.
+function Library:LoadThemePrefs()
+    local prefs = self._ThemePrefs or self:LoadPrefs()
+    if prefs["Helluva Theme Revision"] ~= 1 then
+        prefs["Helluva Theme Revision"] = 1
+        prefs.Theme = "Helluva Boss"
+        prefs["Accent Color"] = "Hellfire"
+        prefs["Custom Accent"] = encode(rgb(242, 64, 82))
+        prefs["Rainbow Accent"] = false
+        prefs["Gradient Accent"] = false
+        prefs["Cast Character"] = "Blitzø"
+        prefs["Helluva Decorations"] = true
+        self:SavePrefs(prefs)
+    end
+    self._ThemePrefs = prefs
+    return prefs
+end
+
 function Library:OnUnload(fn) table.insert(self._OnUnload, fn) end
 
 ----------------------------------------------------------------------
@@ -3843,6 +3864,10 @@ function Tab:SubTab(cfg)
     sub.Path = tab.Name .. "  ›  " .. sub.Name
     -- its own columns, placed under the bar
     local cols = new("Frame", { Parent = tab.Scroll, Position = UDim2.fromOffset(16, 8), Size = UDim2.new(1, -32, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false }, { pad(0, 0, 0, 16) })
+    if tab.HelluvaBanner then
+        win._helluvaLayouts[#win._helluvaLayouts + 1] = { Columns = cols, Base = 8 }
+        cols.Position = UDim2.fromOffset(16, win._helluva.Decorations and 8 + win._helluva.BannerOffset or 8)
+    end
     local left = new("Frame", { Parent = cols, Size = UDim2.new(0.5, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { vlist(12) })
     local right = new("Frame", { Parent = cols, Position = UDim2.new(0.5, 6, 0, 0), Size = UDim2.new(0.5, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { vlist(12) })
     sub._cols = cols
@@ -4486,6 +4511,255 @@ end
 ----------------------------------------------------------------------
 -- Library:CreateWindow
 ----------------------------------------------------------------------
+-- BEGIN ALLEN HELLUVA CHROME
+local HELLUVA_ASSETS = (function()
+-- Original online artwork; see assets/helluva/SOURCES.md.
+return {
+    blitzo = { File = "blitzo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-blitzo.png?v=92063976456386340681795836510" },
+    loona = { File = "loona.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-loona.png?v=165220374941660863481795836510" },
+    moxxie = { File = "moxxie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-moxxie.png?v=173912194900443465881795836507" },
+    millie = { File = "millie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-millie.png?v=164600585091120552341795836507" },
+    logo = { File = "logo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/logo-helluvaboss.png?v=128371079084792805891795836508" },
+    backdrop = { File = "background.png", Url = "https://spindlehorse.com/cdn/shop/files/Show_Thumbnail-Helluvaboss.png?v=1792157797&width=832&format=png" },
+    cast = { File = "cast.png", Url = "https://spindlehorse.com/cdn/shop/files/Show_Thumbnail-Helluvaboss_C.png?v=1792157813&width=832&format=png" },
+    stolas = { File = "stolas.png", Url = "https://static.wikia.nocookie.net/hazbinhotel/images/d/d8/Stolas_series_render.png/revision/latest/scale-to-width-down/512?cb=20250326115106&format=png" },
+}
+
+end)()
+
+local buildHelluvaImageLoader = (function()
+-- Shared image loader for the Helluva Boss chrome. Artwork sources are in assets/helluva/SOURCES.md.
+-- Inlined into moroelite_allen.lua so startup never needs another Lua download.
+return function(library, kit, assets)
+    local FS, httpGet, isImage = kit.FS, kit.httpGet, kit.isImage
+    local cache, busy, failed = {}, {}, {}
+    return function(win, key, label, allow)
+        local spec = assets[key]
+        if not spec then return end
+        label.Visible = false
+        task.spawn(function()
+            local function current()
+                return library.Window == win and win.Gui and win.Gui.Parent and label.Parent
+                    and (not allow or allow())
+            end
+            if not current() then return end
+            while busy[key] do
+                task.wait(0.05)
+                if not current() then return end
+            end
+            local id = cache[key]
+            if not id and not failed[key] then
+                busy[key] = true
+                local ok, result = pcall(function()
+                    local customAsset = getcustomasset or getsynasset
+                    if type(customAsset) ~= "function" then return nil end
+                    local folder = library.Folder .. "/HelluvaBoss"
+                    local path = folder .. "/v2-" .. spec.File
+                    if not isImage(FS.read(path)) then
+                        local mirror = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/" .. spec.File
+                        local body = httpGet(mirror)
+                        if not isImage(body) then body = httpGet(spec.Url) end
+                        if not isImage(body) then return nil end
+                        FS.mkdirs(folder)
+                        if not FS.write(path, body) then return nil end
+                    end
+                    return customAsset(path)
+                end)
+                id = ok and type(result) == "string" and result ~= "" and result or nil
+                cache[key], failed[key], busy[key] = id, not id, nil
+            end
+            if id and current() then
+                label.Image = id
+                label.Visible = true
+                label:SetAttribute("HelluvaImageLoaded", true)
+            elseif current() then
+                label:SetAttribute("HelluvaImageLoaded", false)
+            end
+        end)
+    end
+end
+
+end)()
+
+local buildHelluvaChrome = (function()
+-- Allen Scripts / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+return function(win, kit)
+    local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
+    local Theme = kit.Theme
+    local cream = rgb(255, 242, 230)
+    local api = {
+        Characters = { "Blitzø", "Loona", "Moxxie", "Millie", "Stolas" },
+        Banners = {}, BannerOffset = 126, CardReserve = 142, Decorations = true,
+    }
+    local cast = {
+        ["Blitzø"] = { Key = "blitzo", Name = "BLITZØ", Role = "I.M.P. FOUNDER", Color = rgb(244, 74, 91) },
+        Loona = { Key = "loona", Name = "LOONA", Role = "HELLHOUND", Color = rgb(193, 168, 235) },
+        Moxxie = { Key = "moxxie", Name = "MOXXIE", Role = "WEAPONS SPECIALIST", Color = rgb(247, 183, 126) },
+        Millie = { Key = "millie", Name = "MILLIE", Role = "I.M.P. MUSCLE", Color = rgb(245, 111, 132) },
+        Stolas = { Key = "stolas", Name = "STOLAS", Role = "GOETIA PRINCE", Color = rgb(169, 149, 238) },
+    }
+    local function label(parent, name, value, pos, size, fontSize, color, z)
+        return new("TextLabel", {
+            Name = name, Parent = parent, Text = value, Position = pos, Size = size,
+            TextSize = fontSize, TextColor3 = color, W = "Bold", ZIndex = z or 4,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+            BackgroundTransparency = 1, Active = false,
+        })
+    end
+    local function picture(parent, name, pos, size, z, mode, opacity)
+        return new("ImageLabel", {
+            Name = name, Parent = parent, Position = pos, Size = size, ZIndex = z,
+            BackgroundTransparency = 1, ImageColor3 = Color3.new(1, 1, 1),
+            ImageTransparency = opacity or 0, ScaleType = mode or Enum.ScaleType.Fit,
+            Active = false, Visible = false,
+        })
+    end
+    local atmosphere = new("Frame", {
+        Name = "HelluvaAtmosphere", Parent = win.Canvas, Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 1, Active = false,
+    })
+    local backgroundCast = picture(atmosphere, "HelluvaBackgroundCast", UDim2.new(1, -440, 1, -248),
+        UDim2.fromOffset(440, 248), 1, Enum.ScaleType.Fit, 0.94)
+    kit.image("cast", backgroundCast)
+    api.Atmosphere = atmosphere
+
+    if win._brandLogo then
+        local brandLogo = picture(win._brandLogo, "HelluvaBrandLogo", UDim2.fromScale(0.5, 0.5),
+            UDim2.fromOffset(45, 45), 6)
+        brandLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+        local function hideFallback()
+            if not brandLogo:GetAttribute("HelluvaImageLoaded") then return end
+            for _, sibling in ipairs(win._brandLogo:GetChildren()) do
+                if sibling:IsA("TextLabel") then sibling.Visible = false end
+            end
+        end
+        if kit.connect then kit.connect(brandLogo:GetAttributeChangedSignal("HelluvaImageLoaded"), hideFallback) end
+        kit.image("logo", brandLogo)
+        hideFallback()
+    end
+
+    local card = new("Frame", {
+        Name = "HelluvaCastCard", Parent = win._side, AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 12, 1, -78), Size = UDim2.new(1, -24, 0, 128),
+        BackgroundColor3 = rgb(35, 18, 31), ClipsDescendants = true, ZIndex = 3, Active = false,
+    }, { corner(10), stroke(rgb(203, 71, 103), 0.7), new("UIGradient", {
+        Color = ColorSequence.new(rgb(48, 24, 43), rgb(23, 15, 27)), Rotation = 18,
+    }) })
+    api.Card = card
+    local portrait = picture(card, "HelluvaCastPortrait", UDim2.fromOffset(0, 0), UDim2.fromOffset(104, 128), 4)
+    local eyebrow = label(card, "HelluvaCastEyebrow", "FEATURED CAST", UDim2.fromOffset(106, 23),
+        UDim2.new(1, -114, 0, 12), 8, rgb(209, 140, 163))
+    local nameLabel = label(card, "HelluvaCastName", "", UDim2.fromOffset(106, 42),
+        UDim2.new(1, -114, 0, 23), 16, cream)
+    local role = label(card, "HelluvaCastRole", "", UDim2.fromOffset(106, 70),
+        UDim2.new(1, -114, 0, 26), 8, rgb(190, 155, 174))
+    role.TextWrapped, role.TextYAlignment = true, Enum.TextYAlignment.Top
+    local stamp = label(card, "HelluvaCastStamp", "HELLUVA BOSS", UDim2.fromOffset(106, 106),
+        UDim2.new(1, -114, 0, 10), 7, rgb(136, 102, 125))
+    local castLine = new("Frame", {
+        Name = "HelluvaCastAccent", Parent = card, Position = UDim2.new(1, -3, 0, 13),
+        Size = UDim2.new(0, 2, 1, -26), BackgroundColor3 = Theme.Accent, ZIndex = 5, Active = false,
+    }, { corner("full") })
+    local function layout()
+        local width = (win.SideW or 212) - 24
+        local portraitWidth = math.clamp(math.floor(width * 0.53), 66, 104)
+        portrait.Size = UDim2.fromOffset(portraitWidth, 128)
+        local left = portraitWidth + 5
+        for _, text in ipairs({ eyebrow, nameLabel, role, stamp }) do
+            text.Position = UDim2.fromOffset(left, text.Position.Y.Offset)
+            text.Size = UDim2.new(1, -left - 8, 0, text.Size.Y.Offset)
+        end
+        nameLabel.TextSize = width < 150 and 12 or 16
+        eyebrow.Visible, stamp.Visible = width >= 150, width >= 150
+        role.TextSize = width < 150 and 7 or 8
+    end
+    api.RefreshLayout = layout
+    if kit.connect then kit.connect(card:GetPropertyChangedSignal("AbsoluteSize"), layout) end
+    layout()
+
+    function api:SetCharacter(character)
+        local spec = cast[character] or cast["Blitzø"]
+        self.Character = cast[character] and character or "Blitzø"
+        local selected = self.Character
+        nameLabel.Text, role.Text, eyebrow.TextColor3 = spec.Name, spec.Role, spec.Color
+        portrait.Visible, portrait.Image = false, ""
+        portrait:SetAttribute("HelluvaImageLoaded", false)
+        portrait.ImageRectOffset = Vector2.zero
+        portrait.ImageRectSize = self.Character == "Stolas" and Vector2.new(512, 660) or Vector2.zero
+        kit.image(spec.Key, portrait, function()
+            return api.Character == selected and portrait.Parent ~= nil
+        end)
+    end
+
+    local bannerRails = {}
+    function api:BuildBanner(parent)
+        local banner = new("Frame", {
+            Name = "HelluvaPageBanner", Parent = parent, Position = UDim2.fromOffset(16, 14),
+            Size = UDim2.new(1, -32, 0, 112), BackgroundColor3 = rgb(24, 13, 32),
+            ClipsDescendants = true, Active = false, ZIndex = 2, Visible = self.Decorations,
+        }, { corner(10), stroke(rgb(174, 67, 112), 0.62) })
+        local backdrop = picture(banner, "HelluvaBannerBackdrop", UDim2.fromScale(0, 0),
+            UDim2.fromScale(1, 1), 2, Enum.ScaleType.Crop, 0.18)
+        backdrop.ImageRectOffset, backdrop.ImageRectSize = Vector2.new(310, 0), Vector2.new(522, 468)
+        kit.image("backdrop", backdrop)
+        new("Frame", {
+            Name = "HelluvaBannerShade", Parent = banner, Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = rgb(12, 9, 23), ZIndex = 3, Active = false,
+        }, { new("UIGradient", { Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.5, 0.22),
+            NumberSequenceKeypoint.new(1, 0.8),
+        }) }) })
+        local logoTile = new("Frame", {
+            Name = "HelluvaLogoTile", Parent = banner, Position = UDim2.fromOffset(10, 8),
+            Size = UDim2.fromOffset(96, 96), BackgroundColor3 = rgb(240, 224, 231),
+            BackgroundTransparency = 0.08, ZIndex = 4, Active = false,
+        }, { corner(7) })
+        local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(90, 90), 5)
+        kit.image("logo", logo)
+        local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
+            UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
+        kit.image("cast", group)
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS", UDim2.fromOffset(122, 35),
+            UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
+        local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(121, 54),
+            UDim2.new(1, -270, 0, 24), 18, cream, 5)
+        local function bannerLayout()
+            local scale = (win.RootScale and win.RootScale.Scale or 1) * (win.AnimScale and win.AnimScale.Scale or 1)
+            local width = banner.AbsoluteSize.X / math.max(scale, 0.1)
+            if width <= 0 then width = (win.Size and win.Size.X or 860) - (win.SideW or 212) - 32 end
+            local showText = width >= 440
+            eyebrow.Visible, title.Visible = showText, showText
+            group.Visible = group:GetAttribute("HelluvaImageLoaded") == true and width >= 256
+        end
+        if kit.connect then
+            kit.connect(banner:GetPropertyChangedSignal("AbsoluteSize"), bannerLayout)
+            kit.connect(group:GetAttributeChangedSignal("HelluvaImageLoaded"), bannerLayout)
+        end
+        bannerLayout()
+        local rail = new("Frame", {
+            Name = "HelluvaBannerRail", Parent = banner, Position = UDim2.new(0, 0, 1, -2),
+            Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Theme.Accent, ZIndex = 6, Active = false,
+        }, { new("UIGradient", { Transparency = NumberSequence.new(0, 0.8) }) })
+        self.Banners[#self.Banners + 1], bannerRails[#bannerRails + 1] = banner, rail
+        return banner
+    end
+    function api:SetDecorations(enabled)
+        self.Decorations = enabled ~= false
+        atmosphere.Visible, card.Visible = self.Decorations, self.Decorations
+        for _, banner in ipairs(self.Banners) do banner.Visible = self.Decorations end
+    end
+    if kit.onAccent then kit.onAccent(function()
+        castLine.BackgroundColor3 = Theme.Accent
+        for _, rail in ipairs(bannerRails) do rail.BackgroundColor3 = Theme.Accent end
+    end) end
+    api:SetCharacter("Blitzø")
+    return api
+end
+
+end)()
+
+local loadHelluvaImage = buildHelluvaImageLoader(Library, { FS = FS, httpGet = httpGet, isImage = isImage }, HELLUVA_ASSETS)
+-- END ALLEN HELLUVA CHROME
 local function getGuiParent()
     local okH, h = pcall(function() return gethui and gethui() end)
     if okH and h then return h end
@@ -4501,9 +4775,9 @@ end
 local MIN_W, MIN_H, MAX_W, MAX_H = 480, 300, 1200, 800
 local BAR_W = 140 -- default length of the bottom open bar
 -- phones get a smaller window at 75% scale (a saved "UI Scale" still wins)
-local DEF_W, DEF_H = IS_MOBILE and 680 or 780, IS_MOBILE and 440 or 500
+local DEF_W, DEF_H = IS_MOBILE and 680 or 860, IS_MOBILE and 440 or 550
 local DEF_SCALE = IS_MOBILE and 0.75 or 1
-local SIDE_W, HEAD_H = 196, 58
+local SIDE_W, HEAD_H = 212, 62
 
 function Library:CreateWindow(cfg)
     cfg = cfg or {}
@@ -4523,7 +4797,16 @@ function Library:CreateWindow(cfg)
     win.TeleportScript = cfg.TeleportScript
     win.NotifySound = cfg.NotifySound ~= false
     -- the shared menu preferences that matter before the Settings tab exists
-    local prefs = Library:LoadPrefs()
+    local prefs = Library:LoadThemePrefs()
+    for _, palette in ipairs(Library.Themes) do
+        if palette.Name == prefs.Theme then
+            for _, key in ipairs(THEME_KEYS) do Theme[key] = palette[key] end
+            win.ThemeName = palette.Name
+            break
+        end
+    end
+    local savedAccent = decode(prefs["Custom Accent"])
+    if typeof(savedAccent) == "Color3" then Theme.Accent = savedAccent end
     -- the saved font goes in before anything is built, so nothing has to be re-fonted on start
     FONT = fontFamily(prefs["Font"] or cfg.Font or "") or DEFAULT_FONT
     win.LoaderSound = cfg.LoaderSound ~= false
@@ -4563,8 +4846,9 @@ function Library:CreateWindow(cfg)
         Parent = Root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), GroupTransparency = 1,
         BackgroundColor3 = Theme.Bg, ZIndex = 2, Active = true, -- clicks on the menu never reach game UI / world behind it
     }, { corner(14) })
-    win._canvasStroke = stroke(WHITE, 0.9)
+    win._canvasStroke = stroke(Theme.Accent, 0.54)
     win._canvasStroke.Parent = Canvas
+    onAccent(function() if not win.BorderGlow then win._canvasStroke.Color = Theme.Accent end end)
     win.Canvas = Canvas
     win.AnimScale = new("UIScale", { Parent = Canvas, Scale = 0.94 })
 
@@ -4618,8 +4902,9 @@ function Library:CreateWindow(cfg)
         if logoContent[2] then logoContent[1].TextColor3 = Theme.Accent else logoContent[1].ImageColor3 = Theme.Accent end
     end)
     placeLogo(win, logo, logoContent[3] or logoContent[1], 48, 5)
-    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title, W = "SemiBold", TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
-    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = win.Subtitle, W = "Regular", TextSize = 12, TextColor3 = Theme.Dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    win._brandLogo = logo
+    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title == "Allen Scripts Hub" and "ALLEN SCRIPTS" or win.Title, W = "Bold", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = "HELLUVA BOSS", W = "Bold", TextSize = 10, TextColor3 = Theme.Accent, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
     dragify(brand, Root, nil, function() win:_ClosePopup() end)
 
     local tabScroll = new("ScrollingFrame", { Parent = Side, Position = UDim2.fromOffset(0, HEAD_H + 12), Size = UDim2.new(1, 0, 1, -(HEAD_H + 12) - 70), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, ZIndex = 3 })
@@ -4693,7 +4978,7 @@ function Library:CreateWindow(cfg)
     local searchBox = new("Frame", {
         Parent = Head, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -205, 0.5, 0), Size = UDim2.new(0.55, -150, 0, 34), BackgroundColor3 = Theme.Field, ZIndex = 4,
     }, { corner(9), new("UISizeConstraint", { MinSize = Vector2.new(150, 34), MaxSize = Vector2.new(260, 34) }) })
-    local sStroke = stroke(WHITE, 0.92)
+    local sStroke = stroke(Theme.Accent, 0.78)
     sStroke.Parent = searchBox
     local _, sIcon, sIconText = makeIcon(searchBox, "search", 15, Theme.Dim, "?", UDim2.new(0, 11, 0.5, 0), Vector2.new(0, 0.5))
     local sInput = new("TextBox", {
@@ -4707,16 +4992,36 @@ function Library:CreateWindow(cfg)
     win._searchInput = sInput
     -- the search box sits just left of the buttons, however many the script added
     local function placeSearch()
-        local w = buttonsFrame.AbsoluteSize.X / effScale()
+        local scale = effScale()
+        local w = buttonsFrame.AbsoluteSize.X / scale
+        local available = Head.AbsoluteSize.X / scale
+        local searchWidth = math.clamp(available * 0.28, 126, 200)
+        searchBox.Size = UDim2.fromOffset(searchWidth, 34)
         searchBox.Position = UDim2.new(1, -(14 + w + 10), 0.5, 0)
+        searchBox.Visible = available >= 420
+        local titleWidth = math.max(60, available - w - (searchBox.Visible and searchWidth + 72 or 58))
+        win._pageTitle.Size = UDim2.fromOffset(titleWidth, 22)
+        win._pageSub.Size = UDim2.fromOffset(titleWidth, 14)
+        kbd.Visible = not IS_MOBILE and searchWidth >= 170
+        sInput.Size = UDim2.new(1, kbd.Visible and -78 or -42, 1, 0)
     end
-    buttonsFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeSearch)
+    connect(buttonsFrame:GetPropertyChangedSignal("AbsoluteSize"), placeSearch)
+    connect(Head:GetPropertyChangedSignal("AbsoluteSize"), placeSearch)
     placeSearch()
 
     ------------------------------------------------------------------
     -- Pages & popups
     ------------------------------------------------------------------
     win.Pages = new("Frame", { Parent = Canvas, Position = UDim2.fromOffset(SIDE_W, HEAD_H), Size = UDim2.new(1, -SIDE_W, 1, -HEAD_H), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
+    win._helluvaLayouts = {}
+    win._helluva = buildHelluvaChrome(win, {
+        new = new, corner = corner, stroke = stroke, rgb = rgb,
+        connect = connect, onAccent = onAccent, Theme = Theme,
+        image = function(key, label, allow) loadHelluvaImage(win, key, label, allow) end,
+    })
+    win:SetHelluvaCharacter(prefs["Cast Character"] or "Blitzø")
+    win:SetHelluvaDecorations(prefs["Helluva Decorations"] ~= false)
+    connect(Root:GetPropertyChangedSignal("AbsoluteSize"), function() win:_LayoutHelluvaChrome() end)
     win.PopupLayer = new("Frame", { Parent = Canvas, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50 })
 
     -- Search results (persistent popup)
@@ -5344,6 +5649,27 @@ function Window:SetMenuArtOpacity(k) self.MenuArt.Opacity = math.clamp(tonumber(
 ----------------------------------------------------------------------
 -- Customization: theme, glass, roundness, border, background, sidebar, text size, music, cursor
 ----------------------------------------------------------------------
+function Window:_LayoutHelluvaChrome()
+    if not self._helluva then return end
+    local on = self._helluva.Decorations
+    local showCard = on and self.Size.Y >= 410
+    self._helluva.Card.Visible = showCard
+    self._tabScroll.Size = UDim2.new(1, 0, 1, -(HEAD_H + 12) - 70 - (showCard and self._helluva.CardReserve or 0))
+    for _, layout in ipairs(self._helluvaLayouts) do
+        layout.Columns.Position = UDim2.fromOffset(16, layout.Base + (on and self._helluva.BannerOffset or 0))
+    end
+    self._helluva.RefreshLayout()
+end
+function Window:SetHelluvaCharacter(name)
+    if self._helluva then self._helluva:SetCharacter(name) end
+end
+function Window:SetHelluvaDecorations(on)
+    if self._helluva then
+        self._helluva:SetDecorations(on)
+        self:_LayoutHelluvaChrome()
+    end
+end
+
 local TEXT_CLASSES = { TextLabel = true, TextButton = true, TextBox = true }
 local function hex(c) return c:ToHex() end
 
@@ -5380,6 +5706,7 @@ function Window:SetTheme(name)
             if n % 400 == 0 then task.wait() end
         end
         self:SetOpacity(self.Opacity or 1)
+        Library:SetAccent(Theme.Accent)
     end)
 end
 
@@ -5423,7 +5750,7 @@ function Window:SetBorderGlow(on)
     if self._borderGrad then self._borderGrad:Destroy() self._borderGrad = nil end
     if self._borderConn then self._borderConn:Disconnect() self._borderConn = nil end
     if not self.BorderGlow then
-        st.Color, st.Transparency, st.Thickness = WHITE, 0.9, 1
+        st.Color, st.Transparency, st.Thickness = Theme.Accent, 0.54, 1
         return
     end
     st.Color, st.Transparency, st.Thickness = WHITE, 0.1, 1.5
@@ -5993,6 +6320,11 @@ function Window:CreateTab(cfg)
     -- UIPadding inside a ScrollingFrame shifts children but scale sizes still use the full width,
     -- so the margins live on a plain container instead
     local cols = new("Frame", { Parent = page, Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -32, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { pad(0, 0, 0, 16) })
+    if self._helluva and not cfg.Hidden and cfg.Name ~= "Settings" and cfg.Name ~= "Customization" and cfg.Name ~= "Configs" then
+        tab.HelluvaBanner = self._helluva:BuildBanner(page)
+        self._helluvaLayouts[#self._helluvaLayouts + 1] = { Columns = cols, Base = 16 }
+        cols.Position = UDim2.fromOffset(16, self._helluva.Decorations and 16 + self._helluva.BannerOffset or 16)
+    end
     local left = new("Frame", { Parent = cols, Size = UDim2.new(0.5, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { vlist(12) })
     local right = new("Frame", { Parent = cols, Position = UDim2.new(0.5, 6, 0, 0), Size = UDim2.new(0.5, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { vlist(12) })
     page:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
@@ -6069,7 +6401,7 @@ function Window:SelectTab(tab)
     -- header title swap
     local t, st = self._pageTitle, self._pageSub
     t.Text = tab.Name
-    st.Text = self.Title .. "  ›  " .. tab.Name
+    st.Text = self.Subtitle .. "  ·  " .. tab.Name
     t.TextTransparency, st.TextTransparency = 1, 1
     t.Position = UDim2.fromOffset(22, 16)
     tween(t, { TextTransparency = 0, Position = UDim2.fromOffset(22, 10) }, 0.35)
@@ -6219,7 +6551,7 @@ function Window:AddSettingsTab()
 
     -- menu preferences are shared by every script that uses MoroElite on this executor: saved on each change
     -- to <Folder>/Settings.json and kept out of per-game configs. Fast Menu, Keybind List and Teleport stay per script.
-    local stored = Library:LoadPrefs()
+    local stored = Library:LoadThemePrefs()
     local prefEls, prefsReady, saveQueued = {}, false, false
     -- saved dropdown choices whose option isn't listed yet (music tracks and repo art arrive later): applied
     -- once the list refreshes, and never overwritten by the default in the meantime
@@ -6358,15 +6690,19 @@ function Window:AddSettingsTab()
     local CL, CR = looks:Column("left"), looks:Column("right")
     local AL, AR = chars:Column("left"), chars:Column("right")
 
+    local castSection = AL:CreateSection({ Name = "Helluva Boss", Icon = "flame" })
+    pref(castSection, "AddDropdown", { Name = "Cast Character", Options = self._helluva.Characters, Default = "Blitzø", Tooltip = "Choose the cast portrait in the sidebar", Callback = function(v) win:SetHelluvaCharacter(v) end })
+    pref(castSection, "AddToggle", { Name = "Helluva Decorations", NoFastMenu = true, Default = false, Tooltip = "Show character portraits and the Helluva Boss artwork", Callback = function(v) win:SetHelluvaDecorations(v) end })
+
     local theme = CL:CreateSection({ Name = "Theme", Icon = "palette" })
     local themeNames = {}
     for _, t in ipairs(Library.Themes) do table.insert(themeNames, t.Name) end
-    pref(theme, "AddDropdown", { Name = "Theme", Options = themeNames, Default = "Black", Tooltip = "Colors of the window, cards and text", Callback = function(v) win:SetTheme(v) end })
+    pref(theme, "AddDropdown", { Name = "Theme", Options = themeNames, Default = "Helluva Boss", Tooltip = "Colors of the window, cards and text", Callback = function(v) win:SetTheme(v) end })
     local accNames = {}
     for _, a in ipairs(Library.Accents) do table.insert(accNames, a[1]) end
     local rainbow = false
     local customPicker
-    pref(theme, "AddDropdown", { Name = "Accent Color", Tooltip = "Main highlight color of the menu", Options = accNames, Default = "White", Callback = function(v)
+    pref(theme, "AddDropdown", { Name = "Accent Color", Tooltip = "Main highlight color of the menu", Options = accNames, Default = "Hellfire", Callback = function(v)
         for _, a in ipairs(Library.Accents) do
             if a[1] == v then
                 Library:SetAccent(a[2])
@@ -6488,7 +6824,6 @@ end
 
 genv.AllenScriptsMoroElite = Library
 return Library
-
 ]======],
 Tug=[====[
 -- Ink Game Tug of War auto-pull, Potassium, v2.0
