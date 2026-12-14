@@ -18,5 +18,5 @@ app.Schema = engine.Schema
 local ok, err = pcall(function() loadModule("ui/fearless_contract_interface.lua")(app, library, root) end)
 if not ok then app:Destroy(); library:Unload(); error(err, 0) end
 env.__ALLEN_GENERAL_HUB = app
-print("[Allen Scripts] Fearless Contract loaded; all four features OFF.")
+print("[Allen Scripts] Fearless Contract loaded; features start OFF.")
 return app
