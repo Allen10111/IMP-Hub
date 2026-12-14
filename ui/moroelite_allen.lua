@@ -27,7 +27,7 @@ end
 -- Library state
 ----------------------------------------------------------------------
 local Library = {
-    Version = "2.1.0-helluva",
+    Version = "2.2.0-themes",
     Folder = "AllenScriptsUI",
     SoundNames = { "Soft", "Payment", "Tuntun", "Voiced", "Litvin", "Vibe", "Warn", "Error" },
     SoundFiles = {
@@ -78,17 +78,17 @@ local IMG_GLOW = "rbxassetid://8992230677"
 
 local rgb = Color3.fromRGB
 local Theme = {
-    Bg = rgb(14, 9, 18),
-    Side = rgb(22, 11, 23),
-    Card = rgb(31, 17, 30),
-    Field = rgb(43, 23, 39),
-    FieldHover = rgb(58, 30, 48),
-    Popup = rgb(35, 18, 33),
-    Off = rgb(74, 44, 61),
-    Text = rgb(255, 242, 230),
-    Sub = rgb(199, 164, 181),
-    Dim = rgb(151, 116, 139),
-    Accent = rgb(242, 64, 82),
+    Bg = rgb(0, 0, 0),
+    Side = rgb(7, 7, 7),
+    Card = rgb(13, 13, 13),
+    Field = rgb(21, 21, 21),
+    FieldHover = rgb(30, 30, 30),
+    Popup = rgb(15, 15, 15),
+    Off = rgb(42, 42, 42),
+    Text = rgb(240, 240, 240),
+    Sub = rgb(152, 152, 152),
+    Dim = rgb(98, 98, 98),
+    Accent = rgb(240, 240, 240),
     Good = rgb(60, 220, 130),
     Warn = rgb(255, 186, 60),
     Bad = rgb(255, 77, 95),
@@ -96,7 +96,7 @@ local Theme = {
 }
 Library.Theme = Theme
 
--- surface palettes for Customization > Theme; the accent stays the player's own
+-- Classic and Helluva Boss include their original accent; other palettes retain custom accents.
 local THEME_KEYS = { "Bg", "Side", "Card", "Field", "FieldHover", "Popup", "Off", "Text", "Sub", "Dim" }
 local function pal(t)
     local out = { Name = t[1] }
@@ -104,8 +104,8 @@ local function pal(t)
     return out
 end
 Library.Themes = {
+    pal({ "Classic", { 0, 0, 0 }, { 7, 7, 7 }, { 13, 13, 13 }, { 21, 21, 21 }, { 30, 30, 30 }, { 15, 15, 15 }, { 42, 42, 42 }, { 240, 240, 240 }, { 152, 152, 152 }, { 98, 98, 98 } }),
     pal({ "Helluva Boss", { 14, 9, 18 }, { 22, 11, 23 }, { 31, 17, 30 }, { 43, 23, 39 }, { 58, 30, 48 }, { 35, 18, 33 }, { 74, 44, 61 }, { 255, 242, 230 }, { 199, 164, 181 }, { 151, 116, 139 } }),
-    pal({ "Black", { 0, 0, 0 }, { 7, 7, 7 }, { 13, 13, 13 }, { 21, 21, 21 }, { 30, 30, 30 }, { 15, 15, 15 }, { 42, 42, 42 }, { 240, 240, 240 }, { 152, 152, 152 }, { 98, 98, 98 } }),
     pal({ "Midnight", { 10, 10, 14 }, { 14, 14, 19 }, { 19, 19, 26 }, { 26, 26, 35 }, { 34, 34, 46 }, { 21, 21, 29 }, { 46, 46, 60 }, { 242, 242, 250 }, { 156, 156, 178 }, { 100, 100, 122 } }),
     pal({ "Abyss", { 4, 4, 6 }, { 8, 8, 10 }, { 13, 13, 16 }, { 20, 20, 24 }, { 28, 28, 34 }, { 15, 15, 18 }, { 40, 40, 48 }, { 240, 240, 245 }, { 150, 150, 160 }, { 95, 95, 105 } }),
     pal({ "Graphite", { 18, 18, 18 }, { 23, 23, 23 }, { 29, 29, 29 }, { 38, 38, 38 }, { 48, 48, 48 }, { 32, 32, 32 }, { 60, 60, 60 }, { 238, 238, 238 }, { 160, 160, 160 }, { 108, 108, 108 } }),
@@ -116,6 +116,10 @@ Library.Themes = {
     pal({ "Mocha", { 17, 13, 11 }, { 22, 17, 14 }, { 30, 23, 19 }, { 40, 31, 26 }, { 52, 40, 34 }, { 33, 26, 21 }, { 70, 55, 46 }, { 245, 236, 228 }, { 186, 165, 150 }, { 128, 110, 98 } }),
     pal({ "Nord", { 36, 41, 51 }, { 41, 46, 57 }, { 46, 52, 64 }, { 59, 66, 82 }, { 67, 76, 94 }, { 48, 54, 67 }, { 76, 86, 106 }, { 236, 239, 244 }, { 180, 188, 204 }, { 128, 138, 158 } }),
     pal({ "Dracula", { 30, 31, 41 }, { 34, 35, 46 }, { 40, 42, 54 }, { 52, 55, 70 }, { 62, 65, 82 }, { 44, 46, 59 }, { 68, 71, 90 }, { 248, 248, 242 }, { 180, 182, 200 }, { 120, 124, 150 } }),
+}
+Library.ThemeAccents = {
+    Classic = { "White", rgb(240, 240, 240) },
+    ["Helluva Boss"] = { "Hellfire", rgb(242, 64, 82) },
 }
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local IS_MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
@@ -2105,20 +2109,25 @@ function Library:SavePrefs(t)
     return FS.write(self.Folder .. "/Settings.json", HttpService:JSONEncode(t))
 end
 
--- Apply the new design once; later personal changes remain saved.
+-- Replace the old forced Helluva rollout once, then remember each player's choice.
 function Library:LoadThemePrefs()
     local prefs = self._ThemePrefs or self:LoadPrefs()
-    if prefs["Helluva Theme Revision"] ~= 1 then
-        prefs["Helluva Theme Revision"] = 1
-        prefs.Theme = "Helluva Boss"
-        prefs["Accent Color"] = "Hellfire"
-        prefs["Custom Accent"] = encode(rgb(242, 64, 82))
+    local changed = false
+    if prefs.Theme == "Black" then prefs.Theme, changed = "Classic", true end
+    local valid = false
+    for _, palette in ipairs(self.Themes) do if prefs.Theme == palette.Name then valid = true break end end
+    local firstSelection = prefs["Theme Selection Revision"] ~= 1
+    if not valid or (firstSelection and prefs.Theme == "Helluva Boss") then
+        prefs.Theme = "Classic"
+        prefs["Accent Color"] = "White"
+        prefs["Custom Accent"] = encode(rgb(240, 240, 240))
         prefs["Rainbow Accent"] = false
         prefs["Gradient Accent"] = false
-        prefs["Cast Character"] = "Blitzø"
-        prefs["Helluva Decorations"] = true
-        self:SavePrefs(prefs)
+        prefs["Sidebar Width"] = 196
+        changed = true
     end
+    if firstSelection then prefs["Theme Selection Revision"], changed = 1, true end
+    if changed then self:SavePrefs(prefs) end
     self._ThemePrefs = prefs
     return prefs
 end
@@ -4587,8 +4596,30 @@ return function(win, kit)
     local cream = rgb(255, 242, 230)
     local api = {
         Characters = { "Blitzø", "Loona", "Moxxie", "Millie", "Stolas" },
-        Banners = {}, BannerOffset = 126, CardReserve = 142, Decorations = true,
+        Banners = {}, BannerOffset = 126, CardReserve = 142,
+        Enabled = false, Decorations = false, DecorationsRequested = true,
     }
+    local imageRequests, imageByLabel, imageGeneration = {}, {}, 0
+    local function requestImage(request)
+        if not api.Enabled or (request.Decorative and not api.Decorations) then return end
+        local generation, revision = imageGeneration, request.Revision
+        kit.image(request.Key, request.Label, function()
+            return api.Enabled and imageGeneration == generation and request.Revision == revision
+                and (not request.Decorative or api.Decorations)
+                and request.Label.Parent ~= nil and (not request.Allow or request.Allow())
+        end)
+    end
+    local function queueImage(key, image, allow, decorative)
+        local request = imageByLabel[image]
+        if not request then
+            request = { Label = image, Revision = 0 }
+            imageByLabel[image] = request
+            imageRequests[#imageRequests + 1] = request
+        end
+        request.Key, request.Allow, request.Decorative = key, allow, decorative ~= false
+        request.Revision += 1
+        requestImage(request)
+    end
     local cast = {
         ["Blitzø"] = { Key = "blitzo", Name = "BLITZØ", Role = "I.M.P. FOUNDER", Color = rgb(244, 74, 91) },
         Loona = { Key = "loona", Name = "LOONA", Role = "HELLHOUND", Color = rgb(193, 168, 235) },
@@ -4614,32 +4645,43 @@ return function(win, kit)
     end
     local atmosphere = new("Frame", {
         Name = "HelluvaAtmosphere", Parent = win.Canvas, Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 1, Active = false,
+        BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 1, Active = false, Visible = false,
     })
     local backgroundCast = picture(atmosphere, "HelluvaBackgroundCast", UDim2.new(1, -440, 1, -248),
         UDim2.fromOffset(440, 248), 1, Enum.ScaleType.Fit, 0.94)
-    kit.image("cast", backgroundCast)
+    queueImage("cast", backgroundCast)
     api.Atmosphere = atmosphere
 
+    local brandLogo, refreshBrand
     if win._brandLogo then
-        local brandLogo = picture(win._brandLogo, "HelluvaBrandLogo", UDim2.fromScale(0.5, 0.5),
-            UDim2.fromOffset(45, 45), 6)
-        brandLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-        local function hideFallback()
-            if not brandLogo:GetAttribute("HelluvaImageLoaded") then return end
-            for _, sibling in ipairs(win._brandLogo:GetChildren()) do
-                if sibling:IsA("TextLabel") then sibling.Visible = false end
+        local fallbacks = {}
+        if win._brandFallback then
+            fallbacks[1] = win._brandFallback
+        else
+            for _, child in ipairs(win._brandLogo:GetChildren()) do
+                if child:IsA("GuiObject") then fallbacks[#fallbacks + 1] = child end
             end
         end
-        if kit.connect then kit.connect(brandLogo:GetAttributeChangedSignal("HelluvaImageLoaded"), hideFallback) end
-        kit.image("brand_logo", brandLogo)
-        hideFallback()
+        brandLogo = picture(win._brandLogo, "HelluvaBrandLogo", UDim2.fromScale(0.5, 0.5),
+            UDim2.fromOffset(45, 45), 6)
+        brandLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+        refreshBrand = function()
+            local showLogo = api.Enabled and brandLogo:GetAttribute("HelluvaImageLoaded") == true
+            brandLogo.Visible = showLogo
+            for _, fallback in ipairs(fallbacks) do fallback.Visible = not showLogo end
+        end
+        if kit.connect then
+            kit.connect(brandLogo:GetAttributeChangedSignal("HelluvaImageLoaded"), refreshBrand)
+            kit.connect(brandLogo:GetPropertyChangedSignal("Visible"), refreshBrand)
+        end
+        queueImage("brand_logo", brandLogo, nil, false)
+        refreshBrand()
     end
 
     local card = new("Frame", {
         Name = "HelluvaCastCard", Parent = win._side, AnchorPoint = Vector2.new(0, 1),
         Position = UDim2.new(0, 12, 1, -78), Size = UDim2.new(1, -24, 0, 128),
-        BackgroundColor3 = rgb(35, 18, 31), ClipsDescendants = true, ZIndex = 3, Active = false,
+        BackgroundColor3 = rgb(35, 18, 31), ClipsDescendants = true, ZIndex = 3, Active = false, Visible = false,
     }, { corner(10), stroke(rgb(203, 71, 103), 0.7), new("UIGradient", {
         Color = ColorSequence.new(rgb(48, 24, 43), rgb(23, 15, 27)), Rotation = 18,
     }) })
@@ -4684,7 +4726,7 @@ return function(win, kit)
         portrait:SetAttribute("HelluvaImageLoaded", false)
         portrait.ImageRectOffset = Vector2.zero
         portrait.ImageRectSize = self.Character == "Stolas" and Vector2.new(512, 660) or Vector2.zero
-        kit.image(spec.Key, portrait, function()
+        queueImage(spec.Key, portrait, function()
             return api.Character == selected and portrait.Parent ~= nil
         end)
     end
@@ -4699,7 +4741,7 @@ return function(win, kit)
         local backdrop = picture(banner, "HelluvaBannerBackdrop", UDim2.fromScale(0, 0),
             UDim2.fromScale(1, 1), 2, Enum.ScaleType.Crop, 0.18)
         backdrop.ImageRectOffset, backdrop.ImageRectSize = Vector2.new(310, 0), Vector2.new(522, 468)
-        kit.image("backdrop", backdrop)
+        queueImage("backdrop", backdrop)
         new("Frame", {
             Name = "HelluvaBannerShade", Parent = banner, Size = UDim2.fromScale(1, 1),
             BackgroundColor3 = rgb(12, 9, 23), ZIndex = 3, Active = false,
@@ -4713,10 +4755,10 @@ return function(win, kit)
             BackgroundTransparency = 0.08, ZIndex = 4, Active = false,
         }, { corner(7) })
         local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(104, 58), 5)
-        kit.image("logo", logo)
+        queueImage("logo", logo)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
-        kit.image("cast", group)
+        queueImage("cast", group)
         local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
         local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
@@ -4727,11 +4769,12 @@ return function(win, kit)
             if width <= 0 then width = (win.Size and win.Size.X or 860) - (win.SideW or 212) - 32 end
             local showText = width >= 440
             eyebrow.Visible, title.Visible = showText, showText
-            group.Visible = group:GetAttribute("HelluvaImageLoaded") == true and width >= 256
+            group.Visible = api.Decorations and group:GetAttribute("HelluvaImageLoaded") == true and width >= 256
         end
         if kit.connect then
             kit.connect(banner:GetPropertyChangedSignal("AbsoluteSize"), bannerLayout)
             kit.connect(group:GetAttributeChangedSignal("HelluvaImageLoaded"), bannerLayout)
+            kit.connect(group:GetPropertyChangedSignal("Visible"), bannerLayout)
         end
         bannerLayout()
         local rail = new("Frame", {
@@ -4741,10 +4784,28 @@ return function(win, kit)
         self.Banners[#self.Banners + 1], bannerRails[#bannerRails + 1] = banner, rail
         return banner
     end
+    local function applyEnabled()
+        imageGeneration += 1
+        api.Decorations = api.Enabled and api.DecorationsRequested
+        atmosphere.Visible = api.Decorations
+        card.Visible = api.Decorations and (not win.Size or win.Size.Y >= 410)
+        for _, banner in ipairs(api.Banners) do banner.Visible = api.Decorations end
+        if refreshBrand then refreshBrand() end
+        for _, request in ipairs(imageRequests) do
+            if api.Enabled and (not request.Decorative or api.Decorations) then
+                requestImage(request)
+            else
+                request.Label.Visible = false
+            end
+        end
+    end
     function api:SetDecorations(enabled)
-        self.Decorations = enabled ~= false
-        atmosphere.Visible, card.Visible = self.Decorations, self.Decorations
-        for _, banner in ipairs(self.Banners) do banner.Visible = self.Decorations end
+        self.DecorationsRequested = enabled ~= false
+        applyEnabled()
+    end
+    function api:SetEnabled(enabled)
+        self.Enabled = enabled == true
+        applyEnabled()
     end
     if kit.onAccent then kit.onAccent(function()
         castLine.BackgroundColor3 = Theme.Accent
@@ -4775,7 +4836,7 @@ local BAR_W = 140 -- default length of the bottom open bar
 -- phones get a smaller window at 75% scale (a saved "UI Scale" still wins)
 local DEF_W, DEF_H = IS_MOBILE and 680 or 860, IS_MOBILE and 440 or 550
 local DEF_SCALE = IS_MOBILE and 0.75 or 1
-local SIDE_W, HEAD_H = 212, 62
+local SIDE_W, HEAD_H = 196, 58
 
 function Library:CreateWindow(cfg)
     cfg = cfg or {}
@@ -4796,6 +4857,10 @@ function Library:CreateWindow(cfg)
     win.NotifySound = cfg.NotifySound ~= false
     -- the shared menu preferences that matter before the Settings tab exists
     local prefs = Library:LoadThemePrefs()
+    local helluva = prefs.Theme == "Helluva Boss"
+    local sideW = math.clamp(tonumber(prefs["Sidebar Width"]) or (helluva and 212 or SIDE_W), 150, 320)
+    local headH = helluva and 62 or HEAD_H
+    win.HeadH = headH
     for _, palette in ipairs(Library.Themes) do
         if palette.Name == prefs.Theme then
             for _, key in ipairs(THEME_KEYS) do Theme[key] = palette[key] end
@@ -4803,6 +4868,7 @@ function Library:CreateWindow(cfg)
             break
         end
     end
+    Theme.Accent = (Library.ThemeAccents[prefs.Theme] or Library.ThemeAccents.Classic)[2]
     local savedAccent = decode(prefs["Custom Accent"])
     if typeof(savedAccent) == "Color3" then Theme.Accent = savedAccent end
     -- the saved font goes in before anything is built, so nothing has to be re-fonted on start
@@ -4844,9 +4910,9 @@ function Library:CreateWindow(cfg)
         Parent = Root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), GroupTransparency = 1,
         BackgroundColor3 = Theme.Bg, ZIndex = 2, Active = true, -- clicks on the menu never reach game UI / world behind it
     }, { corner(14) })
-    win._canvasStroke = stroke(Theme.Accent, 0.54)
+    win._canvasStroke = stroke(helluva and Theme.Accent or WHITE, helluva and 0.54 or 0.9)
     win._canvasStroke.Parent = Canvas
-    onAccent(function() if not win.BorderGlow then win._canvasStroke.Color = Theme.Accent end end)
+    onAccent(function() if not win.BorderGlow then win._canvasStroke.Color = win.ThemeName == "Helluva Boss" and Theme.Accent or WHITE end end)
     win.Canvas = Canvas
     win.AnimScale = new("UIScale", { Parent = Canvas, Scale = 0.94 })
 
@@ -4880,11 +4946,12 @@ function Library:CreateWindow(cfg)
     ------------------------------------------------------------------
     -- Sidebar
     ------------------------------------------------------------------
-    local Side = new("Frame", { Parent = Canvas, Size = UDim2.new(0, SIDE_W, 1, 0), BackgroundColor3 = Theme.Side, ZIndex = 2 })
-    win._side, win.SideW = Side, SIDE_W
+    local Side = new("Frame", { Parent = Canvas, Size = UDim2.new(0, sideW, 1, 0), BackgroundColor3 = Theme.Side, ZIndex = 2 })
+    win._side, win.SideW = Side, sideW
     win._sideLine = new("Frame", { Parent = Side, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, ZIndex = 3 })
 
-    local brand = new("Frame", { Parent = Side, Size = UDim2.new(1, 0, 0, HEAD_H + 8), BackgroundTransparency = 1, ZIndex = 3 })
+    local brand = new("Frame", { Parent = Side, Size = UDim2.new(1, 0, 0, headH + 8), BackgroundTransparency = 1, ZIndex = 3 })
+    win._brand = brand
     local logoWrap = new("Frame", { Parent = brand, Position = UDim2.fromOffset(14, 15), Size = UDim2.fromOffset(46, 36), BackgroundTransparency = 1, ZIndex = 3 })
     local logo = new("Frame", { Parent = logoWrap, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 4 })
     local logoContent
@@ -4901,11 +4968,13 @@ function Library:CreateWindow(cfg)
     end)
     placeLogo(win, logo, logoContent[3] or logoContent[1], 48, 5)
     win._brandLogo = logo
-    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title == "IMP Hub" and "IMP HUB" or win.Title, W = "Bold", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
-    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = "HELLUVA BOSS", W = "Bold", TextSize = 10, TextColor3 = Theme.Accent, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    win._brandFallback = logoContent[3] or logoContent[1]
+    win._brandTitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title, W = "SemiBold", TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    win._brandSubtitle = new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = win.Subtitle, W = "Regular", TextSize = 12, TextColor3 = Theme.Dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    onAccent(function() win._brandSubtitle.TextColor3 = win.ThemeName == "Helluva Boss" and Theme.Accent or Theme.Dim end)
     dragify(brand, Root, nil, function() win:_ClosePopup() end)
 
-    local tabScroll = new("ScrollingFrame", { Parent = Side, Position = UDim2.fromOffset(0, HEAD_H + 12), Size = UDim2.new(1, 0, 1, -(HEAD_H + 12) - 70), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, ZIndex = 3 })
+    local tabScroll = new("ScrollingFrame", { Parent = Side, Position = UDim2.fromOffset(0, headH + 12), Size = UDim2.new(1, 0, 1, -(headH + 12) - 70), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, ZIndex = 3 })
     local tabHolder = new("Frame", { Parent = tabScroll, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 3 })
     local pill = new("Frame", { Parent = tabHolder, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 0, 38), BackgroundColor3 = WHITE, BackgroundTransparency = 0.95, Visible = false, ZIndex = 3 }, { corner(9), stroke(WHITE, 0.93) })
     local pillBar = new("Frame", { Parent = pill, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(3, 18), BackgroundColor3 = Theme.Accent, ZIndex = 4 }, { corner("full") })
@@ -4939,7 +5008,7 @@ function Library:CreateWindow(cfg)
     ------------------------------------------------------------------
     -- Header
     ------------------------------------------------------------------
-    local Head = new("Frame", { Parent = Canvas, Position = UDim2.fromOffset(SIDE_W, 0), Size = UDim2.new(1, -SIDE_W, 0, HEAD_H), BackgroundTransparency = 1, ZIndex = 3 })
+    local Head = new("Frame", { Parent = Canvas, Position = UDim2.fromOffset(sideW, 0), Size = UDim2.new(1, -sideW, 0, headH), BackgroundTransparency = 1, ZIndex = 3 })
     win._head = Head
     new("Frame", { Parent = Head, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, ZIndex = 3 })
     win._pageTitle = new("TextLabel", { Parent = Head, Position = UDim2.fromOffset(22, 10), Size = UDim2.new(0, 220, 0, 22), Text = "", W = "SemiBold", TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
@@ -5010,7 +5079,7 @@ function Library:CreateWindow(cfg)
     ------------------------------------------------------------------
     -- Pages & popups
     ------------------------------------------------------------------
-    win.Pages = new("Frame", { Parent = Canvas, Position = UDim2.fromOffset(SIDE_W, HEAD_H), Size = UDim2.new(1, -SIDE_W, 1, -HEAD_H), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
+    win.Pages = new("Frame", { Parent = Canvas, Position = UDim2.fromOffset(sideW, headH), Size = UDim2.new(1, -sideW, 1, -headH), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
     win._helluvaLayouts = {}
     win._helluva = buildHelluvaChrome(win, {
         new = new, corner = corner, stroke = stroke, rgb = rgb,
@@ -5019,6 +5088,7 @@ function Library:CreateWindow(cfg)
     })
     win:SetHelluvaCharacter(prefs["Cast Character"] or "Blitzø")
     win:SetHelluvaDecorations(prefs["Helluva Decorations"] ~= false)
+    win:_ApplyThemeChrome()
     connect(Root:GetPropertyChangedSignal("AbsoluteSize"), function() win:_LayoutHelluvaChrome() end)
     win.PopupLayer = new("Frame", { Parent = Canvas, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50 })
 
@@ -5648,12 +5718,34 @@ function Window:SetMenuArtOpacity(k) self.MenuArt.Opacity = math.clamp(tonumber(
 ----------------------------------------------------------------------
 -- Customization: theme, glass, roundness, border, background, sidebar, text size, music, cursor
 ----------------------------------------------------------------------
+function Window:_ApplyThemeChrome()
+    local helluva = self.ThemeName == "Helluva Boss"
+    self.HeadH = helluva and 62 or HEAD_H
+    self._brand.Size = UDim2.new(1, 0, 0, self.HeadH + 8)
+    self._tabScroll.Position = UDim2.fromOffset(0, self.HeadH + 12)
+    self._brandTitle.Text = helluva and (self.Title == "IMP Hub" and "IMP HUB" or self.Title) or self.Title
+    self._brandTitle.FontFace = F(helluva and "Bold" or "SemiBold")
+    self._brandTitle:SetAttribute("TS0", helluva and 15 or 17)
+    self._brandTitle.TextSize = math.floor((helluva and 15 or 17) * Library._TextScale + 0.5)
+    self._brandSubtitle.Text = helluva and "HELLUVA BOSS" or self.Subtitle
+    self._brandSubtitle.FontFace = F(helluva and "Bold" or "Regular")
+    self._brandSubtitle:SetAttribute("TS0", helluva and 10 or 12)
+    self._brandSubtitle.TextSize = math.floor((helluva and 10 or 12) * Library._TextScale + 0.5)
+    self._brandSubtitle.TextColor3 = helluva and Theme.Accent or Theme.Dim
+    if self.CurrentTab then
+        self._pageSub.Text = helluva and (self.Subtitle .. "  ·  " .. self.CurrentTab.Name) or (self.Title .. "  ›  " .. self.CurrentTab.Name)
+    end
+    if self._helluva then self._helluva:SetEnabled(helluva) end
+    self:SetSidebarWidth(self.SideW)
+    self:SetBorderGlow(self.BorderGlow)
+    self:_LayoutHelluvaChrome()
+end
 function Window:_LayoutHelluvaChrome()
     if not self._helluva then return end
     local on = self._helluva.Decorations
     local showCard = on and self.Size.Y >= 410
     self._helluva.Card.Visible = showCard
-    self._tabScroll.Size = UDim2.new(1, 0, 1, -(HEAD_H + 12) - 70 - (showCard and self._helluva.CardReserve or 0))
+    self._tabScroll.Size = UDim2.new(1, 0, 1, -((self.HeadH or HEAD_H) + 12) - 70 - (showCard and self._helluva.CardReserve or 0))
     for _, layout in ipairs(self._helluvaLayouts) do
         layout.Columns.Position = UDim2.fromOffset(16, layout.Base + (on and self._helluva.BannerOffset or 0))
     end
@@ -5674,39 +5766,49 @@ local function hex(c) return c:ToHex() end
 
 -- swaps the surface palette: every color that matches the old palette is moved to the new one
 function Window:SetTheme(name)
+    if name == "Black" then name = "Classic" end
     local th
     for _, t in ipairs(Library.Themes) do if t.Name == name then th = t end end
-    if not th then return end
+    if not th or self.ThemeName == th.Name then return end
     local map = {}
     for _, k in ipairs(THEME_KEYS) do map[hex(Theme[k])] = th[k] end
     for _, k in ipairs(THEME_KEYS) do Theme[k] = th[k] end
     self.ThemeName = th.Name
-    local n = 0
     local function swap(o, prop)
         local c = map[hex(o[prop])]
         if c then o[prop] = c end
     end
-    task.spawn(function()
-        for _, d in ipairs(self.Gui:GetDescendants()) do
-            if d:IsA("GuiObject") then
-                swap(d, "BackgroundColor3")
-                if TEXT_CLASSES[d.ClassName] then
-                    swap(d, "TextColor3")
-                    if d:IsA("TextBox") then swap(d, "PlaceholderColor3") end
-                elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
-                    swap(d, "ImageColor3")
-                elseif d:IsA("ScrollingFrame") then
-                    swap(d, "ScrollBarImageColor3")
-                end
-            elseif d:IsA("UIStroke") then
-                swap(d, "Color")
+    -- Keep the recolor in one pass so rapid selections cannot interleave.
+    for _, d in ipairs(self.Gui:GetDescendants()) do
+        if d:IsA("GuiObject") then
+            swap(d, "BackgroundColor3")
+            if TEXT_CLASSES[d.ClassName] then
+                swap(d, "TextColor3")
+                if d:IsA("TextBox") then swap(d, "PlaceholderColor3") end
+            elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then
+                swap(d, "ImageColor3")
+            elseif d:IsA("ScrollingFrame") then
+                swap(d, "ScrollBarImageColor3")
             end
-            n += 1
-            if n % 400 == 0 then task.wait() end
+        elseif d:IsA("UIStroke") then
+            swap(d, "Color")
         end
-        self:SetOpacity(self.Opacity or 1)
-        Library:SetAccent(Theme.Accent)
-    end)
+    end
+    local accent = Library.ThemeAccents[th.Name]
+    if accent then
+        if self.Prefs then
+            if self.Prefs["Rainbow Accent"] then self.Prefs["Rainbow Accent"].Set(false) end
+            if self.Prefs["Accent Color"] then self.Prefs["Accent Color"].Set(accent[1], true) end
+            if self.Prefs["Custom Accent"] then self.Prefs["Custom Accent"].Set(accent[2], true) end
+        end
+        Theme.Accent = accent[2]
+    end
+    Library:SetAccent(Theme.Accent)
+    self:_ApplyThemeChrome()
+    local width = th.Name == "Helluva Boss" and 212 or SIDE_W
+    self:SetSidebarWidth(width)
+    if self.Prefs and self.Prefs["Sidebar Width"] then self.Prefs["Sidebar Width"].Set(width, true) end
+    self:SetOpacity(self.Opacity or 1)
 end
 
 -- window glass: 1 = solid, lower lets the game show through the background, sidebar and cards
@@ -5749,7 +5851,7 @@ function Window:SetBorderGlow(on)
     if self._borderGrad then self._borderGrad:Destroy() self._borderGrad = nil end
     if self._borderConn then self._borderConn:Disconnect() self._borderConn = nil end
     if not self.BorderGlow then
-        st.Color, st.Transparency, st.Thickness = Theme.Accent, 0.54, 1
+        st.Color, st.Transparency, st.Thickness = self.ThemeName == "Helluva Boss" and Theme.Accent or WHITE, self.ThemeName == "Helluva Boss" and 0.54 or 0.9, 1
         return
     end
     st.Color, st.Transparency, st.Thickness = WHITE, 0.1, 1.5
@@ -5810,7 +5912,7 @@ function Window:SetSidebarSide(side)
     self._sideLine.AnchorPoint = Vector2.new(right and 0 or 1, 0)
     self._sideLine.Position = UDim2.fromScale(right and 0 or 1, 0)
     self._head.Position = UDim2.fromOffset(right and 0 or self.SideW, 0)
-    self.Pages.Position = UDim2.fromOffset(right and 0 or self.SideW, HEAD_H)
+    self.Pages.Position = UDim2.fromOffset(right and 0 or self.SideW, self.HeadH or HEAD_H)
 end
 
 -- sidebar width in px (default 196); the header and pages take the rest
@@ -5818,9 +5920,11 @@ function Window:SetSidebarWidth(px)
     local w = math.clamp(math.floor(tonumber(px) or SIDE_W), 150, 320)
     self.SideW = w
     self._side.Size = UDim2.new(0, w, 1, 0)
-    self._head.Size = UDim2.new(1, -w, 0, HEAD_H)
-    self.Pages.Size = UDim2.new(1, -w, 1, -HEAD_H)
+    local headH = self.HeadH or HEAD_H
+    self._head.Size = UDim2.new(1, -w, 0, headH)
+    self.Pages.Size = UDim2.new(1, -w, 1, -headH)
     self:SetSidebarSide(self.SidebarSide)
+    self:_LayoutHelluvaChrome()
     task.defer(function()
         for _, t in ipairs(self.Tabs) do for _, sec in ipairs(t.Sections) do sec.Sync() end end
         self:_MovePill(false)
@@ -6400,7 +6504,7 @@ function Window:SelectTab(tab)
     -- header title swap
     local t, st = self._pageTitle, self._pageSub
     t.Text = tab.Name
-    st.Text = self.Subtitle .. "  ·  " .. tab.Name
+    st.Text = self.ThemeName == "Helluva Boss" and (self.Subtitle .. "  ·  " .. tab.Name) or (self.Title .. "  ›  " .. tab.Name)
     t.TextTransparency, st.TextTransparency = 1, 1
     t.Position = UDim2.fromOffset(22, 16)
     tween(t, { TextTransparency = 0, Position = UDim2.fromOffset(22, 10) }, 0.35)
@@ -6691,17 +6795,17 @@ function Window:AddSettingsTab()
 
     local castSection = AL:CreateSection({ Name = "Helluva Boss", Icon = "flame" })
     pref(castSection, "AddDropdown", { Name = "Cast Character", Options = self._helluva.Characters, Default = "Blitzø", Tooltip = "Choose the cast portrait in the sidebar", Callback = function(v) win:SetHelluvaCharacter(v) end })
-    pref(castSection, "AddToggle", { Name = "Helluva Decorations", NoFastMenu = true, Default = false, Tooltip = "Show character portraits and the Helluva Boss artwork", Callback = function(v) win:SetHelluvaDecorations(v) end })
+    pref(castSection, "AddToggle", { Name = "Helluva Decorations", NoFastMenu = true, Default = true, Tooltip = "Show character portraits and artwork while the Helluva Boss theme is selected", Callback = function(v) win:SetHelluvaDecorations(v) end })
 
     local theme = CL:CreateSection({ Name = "Theme", Icon = "palette" })
     local themeNames = {}
     for _, t in ipairs(Library.Themes) do table.insert(themeNames, t.Name) end
-    pref(theme, "AddDropdown", { Name = "Theme", Options = themeNames, Default = "Helluva Boss", Tooltip = "Colors of the window, cards and text", Callback = function(v) win:SetTheme(v) end })
+    pref(theme, "AddDropdown", { Name = "Theme", Options = themeNames, Default = "Classic", Tooltip = "Classic is the original interface; Helluva Boss adds its colors and artwork", Callback = function(v) win:SetTheme(v) end })
     local accNames = {}
     for _, a in ipairs(Library.Accents) do table.insert(accNames, a[1]) end
     local rainbow = false
     local customPicker
-    pref(theme, "AddDropdown", { Name = "Accent Color", Tooltip = "Main highlight color of the menu", Options = accNames, Default = "Hellfire", Callback = function(v)
+    pref(theme, "AddDropdown", { Name = "Accent Color", Tooltip = "Main highlight color of the menu", Options = accNames, Default = "White", Callback = function(v)
         for _, a in ipairs(Library.Accents) do
             if a[1] == v then
                 Library:SetAccent(a[2])

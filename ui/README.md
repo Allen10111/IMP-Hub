@@ -1,6 +1,8 @@
 # IMP Hub unified interface
 
-The Helluva Boss preset uses original online artwork: SpindleHorse portraits, logo and promotional background/cast images, plus the Stolas series render cataloged by Hellaverse Wiki. Image sources are recorded in [assets/helluva/SOURCES.md](assets/helluva/SOURCES.md). Customization → Characters contains the cast selector and decoration switch. Images load asynchronously and cache locally; gameplay controls do not wait for artwork. The new palette applies once, then later appearance preferences remain saved.
+Classic is the default and restores the original black-and-white palette, white accent and compact layout. Choose Helluva Boss under Customization → Interface → Theme to enable its colors and artwork. Existing profiles from the forced Helluva rollout return to Classic once; later explicit theme selections remain saved. The legacy Black preference maps to Classic.
+
+The Helluva Boss preset uses original online artwork: SpindleHorse portraits, logos and promotional background/cast images, plus the Stolas series render cataloged by Hellaverse Wiki. Image sources are recorded in [assets/helluva/SOURCES.md](assets/helluva/SOURCES.md). Customization → Characters contains the cast selector and decoration switch. Images load asynchronously and cache locally only when the Helluva Boss theme is selected; gameplay controls do not wait for artwork. Switching back restores the Classic header, removes artwork and releases its page/sidebar spacing.
 
 Run `node ui/build_helluva_ui.mjs` from the repository root after changing the Helluva components or shared library. It embeds the component sources and synchronizes the backend's bundled `AllenInterface` with the standalone library.
 

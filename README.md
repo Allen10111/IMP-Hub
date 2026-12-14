@@ -10,7 +10,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/ma
 
 ## Library
 
-Helluva Boss themed interface with IMP Hub branding and the I.M.P. company logo. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
+The interface starts with Classic, the original black-and-white design, under the IMP Hub name. Select Helluva Boss in Customization → Interface → Theme for the themed colors, I.M.P. logo, cast portraits and banners. Your selection is saved. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
 
 ## Included
 
