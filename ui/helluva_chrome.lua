@@ -6,15 +6,7 @@ return function(win, kit)
     local api = {
         Characters = { "Blitzø", "Loona", "Moxxie", "Millie", "Stolas" },
         Banners = {}, BannerOffset = 126, CardReserve = 142, Decorations = true,
-        Scenes = {}, AnimationNames = { "Off" }, AnimationName = "Off", AnimationSpeed = 1,
     }
-    local animationByName = {}
-    for _, clip in ipairs(kit.animations or {}) do
-        if type(clip.Name) == "string" and type(clip.Key) == "string" then
-            animationByName[clip.Name] = clip
-            api.AnimationNames[#api.AnimationNames + 1] = clip.Name
-        end
-    end
     local cast = {
         ["Blitzø"] = { Key = "blitzo", Name = "BLITZØ", Role = "I.M.P. FOUNDER", Color = rgb(244, 74, 91) },
         Loona = { Key = "loona", Name = "LOONA", Role = "HELLHOUND", Color = rgb(193, 168, 235) },
@@ -115,42 +107,6 @@ return function(win, kit)
         end)
     end
 
-    local function applyAnimation(scene)
-        scene.Generation = (scene.Generation or 0) + 1
-        local generation, selected = scene.Generation, api.AnimationName
-        local spec = animationByName[selected]
-        scene.Player, scene.WasReady = nil, false
-        scene.Frame.Visible, scene.Image.Visible = false, false
-        scene.Image.Image = ""
-        scene.Image:SetAttribute("HelluvaImageLoaded", false)
-        scene.Image:SetAttribute("HelluvaImagePreloaded", false)
-        if spec and type(kit.spritePlayer) == "function" then
-            scene.Player = kit.spritePlayer(scene.Image, spec)
-            scene.Player:SetSpeed(api.AnimationSpeed)
-            kit.image(spec.Key, scene.Image, function()
-                return scene.Generation == generation and api.AnimationName == selected
-                    and scene.Image.Parent ~= nil
-            end)
-        else
-            scene.Image.ImageRectOffset, scene.Image.ImageRectSize = Vector2.zero, Vector2.zero
-        end
-        scene.Layout()
-    end
-    function api:SetAnimation(name)
-        local selected = animationByName[name] and name or "Off"
-        if self.AnimationName == selected then return end
-        self.AnimationName = selected
-        for _, scene in ipairs(self.Scenes) do applyAnimation(scene) end
-    end
-    function api:SetAnimationSpeed(multiplier)
-        local rate = tonumber(multiplier) or 1
-        if rate ~= rate or rate == math.huge or rate == -math.huge then rate = 1 end
-        self.AnimationSpeed = math.clamp(rate, 0.25, 3)
-        for _, scene in ipairs(self.Scenes) do
-            if scene.Player then scene.Player:SetSpeed(self.AnimationSpeed) end
-        end
-    end
-
     local bannerRails = {}
     function api:BuildBanner(parent)
         local banner = new("Frame", {
@@ -183,33 +139,17 @@ return function(win, kit)
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
         local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(121, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)
-        local sceneFrame = new("Frame", {
-            Name = "HelluvaAnimatedScene", Parent = banner, AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(156, 92),
-            BackgroundColor3 = rgb(16, 10, 23), ClipsDescendants = true,
-            ZIndex = 6, Visible = false, Active = false,
-        }, { corner(8), stroke(rgb(195, 95, 133), 0.58) })
-        local sceneImage = picture(sceneFrame, "HelluvaAnimatedImage", UDim2.fromScale(0, 0),
-            UDim2.fromScale(1, 1), 7, Enum.ScaleType.Fit)
-        local scene = { Frame = sceneFrame, Image = sceneImage, Group = group, Banner = banner, Scroll = parent }
         local function bannerLayout()
             local scale = (win.RootScale and win.RootScale.Scale or 1) * (win.AnimScale and win.AnimScale.Scale or 1)
             local width = banner.AbsoluteSize.X / math.max(scale, 0.1)
             if width <= 0 then width = (win.Size and win.Size.X or 860) - (win.SideW or 212) - 32 end
-            local ready = scene.Player ~= nil and sceneImage:GetAttribute("HelluvaImageLoaded") == true
-                and (sceneImage.IsLoaded or sceneImage:GetAttribute("HelluvaImagePreloaded") == true)
-            scene.CanAnimate, scene.WasReady = width >= 310, ready
-            sceneFrame.Visible = ready and scene.CanAnimate
-            local showText = width >= 440 and not sceneFrame.Visible
+            local showText = width >= 440
             eyebrow.Visible, title.Visible = showText, showText
             group.Visible = group:GetAttribute("HelluvaImageLoaded") == true and width >= 256
-                and not sceneFrame.Visible
         end
-        scene.Layout = bannerLayout
         if kit.connect then
             kit.connect(banner:GetPropertyChangedSignal("AbsoluteSize"), bannerLayout)
             kit.connect(group:GetAttributeChangedSignal("HelluvaImageLoaded"), bannerLayout)
-            kit.connect(sceneImage:GetAttributeChangedSignal("HelluvaImageLoaded"), bannerLayout)
         end
         bannerLayout()
         local rail = new("Frame", {
@@ -217,8 +157,6 @@ return function(win, kit)
             Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = Theme.Accent, ZIndex = 6, Active = false,
         }, { new("UIGradient", { Transparency = NumberSequence.new(0, 0.8) }) })
         self.Banners[#self.Banners + 1], bannerRails[#bannerRails + 1] = banner, rail
-        self.Scenes[#self.Scenes + 1] = scene
-        applyAnimation(scene)
         return banner
     end
     function api:SetDecorations(enabled)
@@ -230,39 +168,6 @@ return function(win, kit)
         castLine.BackgroundColor3 = Theme.Accent
         for _, rail in ipairs(bannerRails) do rail.BackgroundColor3 = Theme.Accent end
     end) end
-    local function visibleScene(scene)
-        if not scene.CanAnimate or not scene.Frame.Visible then return false end
-        local object = scene.Banner
-        while object and object ~= win.Gui do
-            if object:IsA("GuiObject") and not object.Visible then return false end
-            object = object.Parent
-        end
-        if object ~= win.Gui then return false end
-        local scroll = scene.Scroll
-        if scroll and scroll:IsA("ScrollingFrame") then
-            local position, size = scene.Banner.AbsolutePosition, scene.Banner.AbsoluteSize
-            local viewport, viewSize = scroll.AbsolutePosition, scroll.AbsoluteWindowSize
-            if position.Y + size.Y <= viewport.Y or position.Y >= viewport.Y + viewSize.Y
-                or position.X + size.X <= viewport.X or position.X >= viewport.X + viewSize.X then
-                return false
-            end
-        end
-        return true
-    end
-    if kit.connect and kit.Heartbeat then
-        kit.connect(kit.Heartbeat, function(dt)
-            if api.AnimationName == "Off" then return end
-            local open = win.Open and win.Gui and win.Gui.Parent and win.Gui.Enabled and api.Decorations
-            for _, scene in ipairs(api.Scenes) do
-                if scene.Player and scene.Image.Parent then
-                    local ready = scene.Image:GetAttribute("HelluvaImageLoaded") == true
-                        and (scene.Image.IsLoaded or scene.Image:GetAttribute("HelluvaImagePreloaded") == true)
-                    if ready ~= scene.WasReady then scene.Layout() end
-                    scene.Player:Step(dt, not not (open and ready and scene.Image.IsLoaded and visibleScene(scene)))
-                end
-            end
-        end)
-    end
     api:SetCharacter("Blitzø")
     return api
 end

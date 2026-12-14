@@ -4,10 +4,6 @@ The Helluva Boss preset uses original online artwork: SpindleHorse portraits, lo
 
 Run `node ui/build_helluva_ui.mjs` from the repository root after changing the Helluva components or shared library. It embeds the component sources and synchronizes the backend's bundled `AllenInterface` with the standalone library.
 
-Customization → Characters → Animated Scene adds optional Blitzø, Loona and Stolas loops, with Scene Speed adjustable from 50–200%. It defaults to Off. PNG sprite sheets preserve the GIF frame delays; one shared Heartbeat pauses playback when the window, page, banner or decorations are hidden. Static cast art remains visible until an atlas finishes loading. Only the chosen atlas is downloaded and cached.
-
-Rebuild the atlases on Windows with `./ui/build_helluva_sprites.ps1`, then run the UI build command above. Each atlas stays below 1024×1024, with two-pixel gutters. Source GIF URLs and frame counts are fixed in the converter so a changed source fails the build explicitly. Roblox's AnimatedImage importer is currently a Studio beta, so live playback uses the stable ImageLabel crop properties.
-
 allen_scripts_hub.lua detects the game and opens its game entry script directly. Generic games use top-level tabs from the shared runtime. Forsaken and Hajime Rising entries now prepare their original backend source with explicit UI control metadata, then display the same MoroElite-based Allen Scripts interface via ui/dedicated_game_interface.lua. Their gameplay adapters remain unchanged.
 
 The preparation is idempotent and validates its source anchors before executing anything. Original standalone backend files remain preserved. Their game entry files provide the unified interface when launched through the universal loadstring.

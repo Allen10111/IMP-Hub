@@ -7,7 +7,6 @@ return function(library, kit, assets)
         local spec = assets[key]
         if not spec then return end
         label.Visible = false
-        label:SetAttribute("HelluvaImagePreloaded", false)
         task.spawn(function()
             local function current()
                 return library.Window == win and win.Gui and win.Gui.Parent and label.Parent
@@ -41,18 +40,8 @@ return function(library, kit, assets)
             end
             if id and current() then
                 label.Image = id
-                -- Hidden banner panels may defer decoding. Preload the content ID,
-                -- then recheck ownership because a clip change can happen while yielding.
-                local preloaded = false
-                if spec.Preload and kit.preload then
-                    local ok, ready = pcall(kit.preload, id)
-                    preloaded = ok and ready == true
-                end
-                if current() and label.Image == id then
-                    label.Visible = true
-                    label:SetAttribute("HelluvaImagePreloaded", preloaded)
-                    label:SetAttribute("HelluvaImageLoaded", true)
-                end
+                label.Visible = true
+                label:SetAttribute("HelluvaImageLoaded", true)
             elseif current() then
                 label:SetAttribute("HelluvaImageLoaded", false)
             end
