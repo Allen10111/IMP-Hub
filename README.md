@@ -1,18 +1,3 @@
-# Allen Scripts Hub — licensed release
-
-The hub is protected by Luarmor. Each customer needs a separate license key.
-
-```lua
-script_key = "YOUR_LICENSE_KEY";
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua"))()
-```
-
-License keys are issued through the owner's Luarmor dashboard after payment. Never share an account API key or owner license. Free for All is disabled and Heartbeat is enabled. The Script Users presence service remains separate from licensing.
-
-Current game entry points and standalone script paths redirect to the licensed hub. Existing historical copies cannot be revoked retroactively.
-
----
-
 # Allen Scripts
 
 A searchable Roblox script library with in-hub ON/OFF switches.
@@ -25,7 +10,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scri
 
 ## Library
 
-Black tabbed interface inspired by Ringta's visible GUI layout, with Allen Scripts branding. Choose a game from the selector, use the left sidebar to open feature pages, and search across the complete library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
+Black tabbed interface inspired by Ringta's visible GUI layout, with Allen Scripts branding. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
 
 ## Included
 
@@ -54,7 +39,7 @@ The hub and bundled engines are readable, not obfuscated. Executor support is re
 
 ## Mobile
 
-The mobile window is capped at 430 by 430 pixels and adapts to portrait and landscape screens. A game selector and Tabs drawer replace the desktop sidebar. Feature lists scroll vertically and switches have 44-pixel touch height. Safe-area and on-screen-keyboard changes are handled. Tap AS to reopen the window and drag the title bar to move it. Desktop and simulated portrait/landscape layouts, cross-game search and Dalgona page filtering were checked in-game; physical mobile touch testing of this UI revision is pending. The executor must still support each feature's required APIs.
+The mobile window is capped at 430 by 430 pixels and adapts to portrait and landscape screens. The Tabs drawer replaces the desktop sidebar. Feature lists scroll vertically and switches have 44-pixel touch height. Safe-area and on-screen-keyboard changes are handled. Tap AS to reopen the window and drag the title bar to move it. Desktop and simulated portrait/landscape layouts, cross-game search and Dalgona page filtering were checked in-game; physical mobile touch testing of this UI revision is pending. The executor must still support each feature's required APIs.
 
 ## Auto Dodge engine
 
