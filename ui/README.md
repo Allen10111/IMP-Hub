@@ -1,10 +1,10 @@
-# Allen Scripts unified interface
+# IMP Hub unified interface
 
 The Helluva Boss preset uses original online artwork: SpindleHorse portraits, logo and promotional background/cast images, plus the Stolas series render cataloged by Hellaverse Wiki. Image sources are recorded in [assets/helluva/SOURCES.md](assets/helluva/SOURCES.md). Customization → Characters contains the cast selector and decoration switch. Images load asynchronously and cache locally; gameplay controls do not wait for artwork. The new palette applies once, then later appearance preferences remain saved.
 
 Run `node ui/build_helluva_ui.mjs` from the repository root after changing the Helluva components or shared library. It embeds the component sources and synchronizes the backend's bundled `AllenInterface` with the standalone library.
 
-allen_scripts_hub.lua detects the game and opens its game entry script directly. Generic games use top-level tabs from the shared runtime. Forsaken and Hajime Rising entries now prepare their original backend source with explicit UI control metadata, then display the same MoroElite-based Allen Scripts interface via ui/dedicated_game_interface.lua. Their gameplay adapters remain unchanged.
+allen_scripts_hub.lua detects the game and opens its game entry script directly. Generic games use top-level tabs from the shared runtime. Forsaken and Hajime Rising entries now prepare their original backend source with explicit UI control metadata, then display the same MoroElite-based IMP Hub interface via ui/dedicated_game_interface.lua. Their gameplay adapters remain unchanged.
 
 The preparation is idempotent and validates its source anchors before executing anything. Original standalone backend files remain preserved. Their game entry files provide the unified interface when launched through the universal loadstring.
 

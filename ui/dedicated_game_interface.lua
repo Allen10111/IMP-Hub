@@ -1,18 +1,18 @@
--- Allen Scripts interface adapter for dedicated game backends.
+-- IMP Hub interface adapter for dedicated game backends.
 return function(app,gameName,providedLibrary)
  local hajime=gameName=="Hajime Rising"
  local legacy=app.Gui
  if legacy then legacy.Enabled=false end
  local library=providedLibrary
  if not library then
-  local source=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/moroelite_allen.lua?build=r60&t="..tostring(os.time()))
+  local source=game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/moroelite_allen.lua?build=r60&t="..tostring(os.time()))
   library=assert(loadstring(source,"AllenScripts/Interface"))()
  end
  library.Folder="AllenScriptsUI"
- local ui=library:CreateWindow({Title="Allen Scripts Hub",Subtitle="Allen10111 · "..gameName,
+ local ui=library:CreateWindow({Title="IMP Hub",Subtitle="Allen10111 · "..gameName,
   Logo=false,Art=false,MenuArt=false,OpenControl="Button",TopButtons={"bell","settings"},
   LoaderSound=false,NotifySound=false,Blur=false,
-  TeleportUrl="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua"})
+  TeleportUrl="https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/imp_hub.lua"})
  app.AllenUI=ui;app.AllenUILibrary=library;app.Gui=ui.Gui
  ui.Gui.Name="AllenScripts_"..gameName:gsub("%W","")
  ui.Gui.DisplayOrder=1000020
@@ -35,10 +35,10 @@ return function(app,gameName,providedLibrary)
   if legacy and legacy.Parent then legacy:Destroy()end
  end)
  if hajime then
-  app.Notify=function(text,kind,duration)ui:Notify({Title="Allen Scripts · "..gameName,Text=tostring(text),Type=kind or "info",Duration=duration,Sound=false})end
+  app.Notify=function(text,kind,duration)ui:Notify({Title="IMP Hub · "..gameName,Text=tostring(text),Type=kind or "info",Duration=duration,Sound=false})end
   app.UIUpdate=nil
  else
-  app.Notify=function(_,text)ui:Notify({Title="Allen Scripts · "..gameName,Text=tostring(text),Sound=false})end
+  app.Notify=function(_,text)ui:Notify({Title="IMP Hub · "..gameName,Text=tostring(text),Sound=false})end
  end
  local function set(key,value)
   local ok,err
@@ -139,14 +139,14 @@ return function(app,gameName,providedLibrary)
     -- The same Universal tab is used by dedicated backends and the shared runtime.
     do
         local ok,result=pcall(function()
-            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
+            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/universal_tab.lua?t="..tostring(os.time()))
             if stopped then return end
             return assert(loadstring(code,"AllenScripts/Universal"))()(ui,library)
         end)
         if ok and result then app.AllenUniversal=result;tabs.Universal=result.Tab
         elseif not ok and not stopped then
             ui:Notify({Title="Universal",Text="Could not load the Universal tab. Re-execute to retry.",Type="warning",Sound=false})
-            warn("[Allen Scripts Universal] "..tostring(result))
+            warn("[IMP Hub Universal] "..tostring(result))
         end
     end
     -- Shared opt-in Script Users tab; loaded for every supported game UI.
@@ -155,14 +155,14 @@ return function(app,gameName,providedLibrary)
         library:OnUnload(function()closed=true end)
         task.spawn(function()
             local ok,err=pcall(function()
-                local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/script_users.lua?t="..tostring(os.time()))
+                local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/script_users.lua?t="..tostring(os.time()))
                 if closed then return end
                 local attach=assert(loadstring(code,"AllenScripts/ScriptUsers"))()
                 attach(ui,library)
             end)
             if not ok and not closed then
                 ui:Notify({Title="Script Users",Text="Could not load the online panel. Re-execute to retry.",Type="warning",Sound=false})
-                warn("[Allen Scripts presence] "..tostring(err))
+                warn("[IMP Hub presence] "..tostring(err))
             end
         end)
     end

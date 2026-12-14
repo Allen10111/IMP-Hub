@@ -1,4 +1,4 @@
--- Allen Scripts / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+-- IMP Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
 return function(win, kit)
     local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
     local Theme = kit.Theme
@@ -50,7 +50,7 @@ return function(win, kit)
             end
         end
         if kit.connect then kit.connect(brandLogo:GetAttributeChangedSignal("HelluvaImageLoaded"), hideFallback) end
-        kit.image("logo", brandLogo)
+        kit.image("brand_logo", brandLogo)
         hideFallback()
     end
 
@@ -126,18 +126,18 @@ return function(win, kit)
             NumberSequenceKeypoint.new(1, 0.8),
         }) }) })
         local logoTile = new("Frame", {
-            Name = "HelluvaLogoTile", Parent = banner, Position = UDim2.fromOffset(10, 8),
-            Size = UDim2.fromOffset(96, 96), BackgroundColor3 = rgb(240, 224, 231),
+            Name = "HelluvaLogoTile", Parent = banner, Position = UDim2.fromOffset(10, 24),
+            Size = UDim2.fromOffset(110, 64), BackgroundColor3 = rgb(240, 224, 231),
             BackgroundTransparency = 0.08, ZIndex = 4, Active = false,
         }, { corner(7) })
-        local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(90, 90), 5)
+        local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(104, 58), 5)
         kit.image("logo", logo)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
         kit.image("cast", group)
-        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS", UDim2.fromOffset(122, 35),
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
-        local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(121, 54),
+        local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)
         local function bannerLayout()
             local scale = (win.RootScale and win.RootScale.Scale or 1) * (win.AnimScale and win.AnimScale.Scale or 1)

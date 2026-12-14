@@ -4512,11 +4512,12 @@ end
 local HELLUVA_ASSETS = (function()
 -- Original online artwork; see assets/helluva/SOURCES.md.
 return {
+    brand_logo = { File = "imp-symbol-transparent.png", Url = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/imp-symbol-transparent.png" },
     blitzo = { File = "blitzo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-blitzo.png?v=92063976456386340681795836510" },
     loona = { File = "loona.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-loona.png?v=165220374941660863481795836510" },
     moxxie = { File = "moxxie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-moxxie.png?v=173912194900443465881795836507" },
     millie = { File = "millie.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/character-hb-millie.png?v=164600585091120552341795836507" },
-    logo = { File = "logo.png", Url = "https://spindlehorse.com/cdn/shop/t/25/assets/logo-helluvaboss.png?v=128371079084792805891795836508" },
+    logo = { File = "imp-logo.png", Url = "https://static.wikia.nocookie.net/hazbinhotel/images/e/ed/I.M.P._logo.png/revision/latest/scale-to-width-down/512?cb=20230427140053&format=png" },
     backdrop = { File = "background.png", Url = "https://spindlehorse.com/cdn/shop/files/Show_Thumbnail-Helluvaboss.png?v=1792157797&width=832&format=png" },
     cast = { File = "cast.png", Url = "https://spindlehorse.com/cdn/shop/files/Show_Thumbnail-Helluvaboss_C.png?v=1792157813&width=832&format=png" },
     stolas = { File = "stolas.png", Url = "https://static.wikia.nocookie.net/hazbinhotel/images/d/d8/Stolas_series_render.png/revision/latest/scale-to-width-down/512?cb=20250326115106&format=png" },
@@ -4553,7 +4554,7 @@ return function(library, kit, assets)
                     local folder = library.Folder .. "/HelluvaBoss"
                     local path = folder .. "/v2-" .. spec.File
                     if not isImage(FS.read(path)) then
-                        local mirror = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/assets/helluva/" .. spec.File
+                        local mirror = "https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/ui/assets/helluva/" .. spec.File
                         local body = httpGet(mirror)
                         if not isImage(body) then body = httpGet(spec.Url) end
                         if not isImage(body) then return nil end
@@ -4579,7 +4580,7 @@ end
 end)()
 
 local buildHelluvaChrome = (function()
--- Allen Scripts / Helluva Boss. Original cast artwork is loaded by the shared image cache.
+-- IMP Hub / Helluva Boss. Original cast artwork is loaded by the shared image cache.
 return function(win, kit)
     local new, corner, stroke, rgb = kit.new, kit.corner, kit.stroke, kit.rgb
     local Theme = kit.Theme
@@ -4631,7 +4632,7 @@ return function(win, kit)
             end
         end
         if kit.connect then kit.connect(brandLogo:GetAttributeChangedSignal("HelluvaImageLoaded"), hideFallback) end
-        kit.image("logo", brandLogo)
+        kit.image("brand_logo", brandLogo)
         hideFallback()
     end
 
@@ -4707,18 +4708,18 @@ return function(win, kit)
             NumberSequenceKeypoint.new(1, 0.8),
         }) }) })
         local logoTile = new("Frame", {
-            Name = "HelluvaLogoTile", Parent = banner, Position = UDim2.fromOffset(10, 8),
-            Size = UDim2.fromOffset(96, 96), BackgroundColor3 = rgb(240, 224, 231),
+            Name = "HelluvaLogoTile", Parent = banner, Position = UDim2.fromOffset(10, 24),
+            Size = UDim2.fromOffset(110, 64), BackgroundColor3 = rgb(240, 224, 231),
             BackgroundTransparency = 0.08, ZIndex = 4, Active = false,
         }, { corner(7) })
-        local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(90, 90), 5)
+        local logo = picture(logoTile, "HelluvaOriginalLogo", UDim2.fromOffset(3, 3), UDim2.fromOffset(104, 58), 5)
         kit.image("logo", logo)
         local group = picture(banner, "HelluvaBannerCast", UDim2.new(1, -252, 1, -142),
             UDim2.fromOffset(252, 142), 4, Enum.ScaleType.Fit)
         kit.image("cast", group)
-        local eyebrow = label(banner, "HelluvaBannerEyebrow", "ALLEN SCRIPTS", UDim2.fromOffset(122, 35),
+        local eyebrow = label(banner, "HelluvaBannerEyebrow", "IMP HUB", UDim2.fromOffset(132, 35),
             UDim2.new(1, -275, 0, 13), 9, rgb(242, 183, 207), 5)
-        local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(121, 54),
+        local title = label(banner, "HelluvaBannerTitle", "ON THE CLOCK", UDim2.fromOffset(131, 54),
             UDim2.new(1, -270, 0, 24), 18, cream, 5)
         local function bannerLayout()
             local scale = (win.RootScale and win.RootScale.Scale or 1) * (win.AnimScale and win.AnimScale.Scale or 1)
@@ -4900,7 +4901,7 @@ function Library:CreateWindow(cfg)
     end)
     placeLogo(win, logo, logoContent[3] or logoContent[1], 48, 5)
     win._brandLogo = logo
-    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title == "Allen Scripts Hub" and "ALLEN SCRIPTS" or win.Title, W = "Bold", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+    new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 15), Size = UDim2.new(1, -78, 0, 20), Text = win.Title == "IMP Hub" and "IMP HUB" or win.Title, W = "Bold", TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
     new("TextLabel", { Parent = brand, Position = UDim2.fromOffset(68, 35), Size = UDim2.new(1, -78, 0, 14), Text = "HELLUVA BOSS", W = "Bold", TextSize = 10, TextColor3 = Theme.Accent, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
     dragify(brand, Root, nil, function() win:_ClosePopup() end)
 

@@ -1,16 +1,16 @@
-# Allen Scripts
+# IMP Hub
 
 A searchable Roblox script library with in-hub ON/OFF switches.
 
 ## Load
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/IMP-Hub/main/imp_hub.lua"))()
 ```
 
 ## Library
 
-Black tabbed interface inspired by Ringta's visible GUI layout, with Allen Scripts branding. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
+Helluva Boss themed interface with IMP Hub branding and the I.M.P. company logo. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
 
 ## Included
 
@@ -35,7 +35,7 @@ Black tabbed interface inspired by Ringta's visible GUI layout, with Allen Scrip
 - rosu!mania: autoplay with native lane presses and hold releases.
 - Monday Morning Misery: native local-lane autoplay with tap and hold handling. Requires getgc, debug.getupvalues, and debug.info; mobile compatibility is unverified.
 
-All scripts start OFF. Individual script buttons are removed in the hub build. Press C to toggle the PC soft camera lock; its hub switch stays synchronized. Use the hub switches to control features, Right Shift to hide/show the hub, or AS to reopen it. Drag the title bar to move the window.
+All scripts start OFF. Individual script buttons are removed in the hub build. Press C to toggle the PC soft camera lock; its hub switch stays synchronized. Use the hub switches to control features, Right Shift to hide/show the hub, or IMP to reopen it. Drag the title bar to move the window.
 
 Game-specific controls are disabled in other games. Mingle and the scrapped auto-combat project are excluded.
 
@@ -43,7 +43,7 @@ The hub and bundled engines are readable, not obfuscated. Executor support is re
 
 ## Mobile
 
-The mobile window is capped at 430 by 430 pixels and adapts to portrait and landscape screens. The Tabs drawer replaces the desktop sidebar. Feature lists scroll vertically and switches have 44-pixel touch height. Safe-area and on-screen-keyboard changes are handled. Tap AS to reopen the window and drag the title bar to move it. Desktop and simulated portrait/landscape layouts, cross-game search and Dalgona page filtering were checked in-game; physical mobile touch testing of this UI revision is pending. The executor must still support each feature's required APIs.
+The mobile window is capped at 430 by 430 pixels and adapts to portrait and landscape screens. The Tabs drawer replaces the desktop sidebar. Feature lists scroll vertically and switches have 44-pixel touch height. Safe-area and on-screen-keyboard changes are handled. Tap IMP to reopen the window and drag the title bar to move it. Desktop and simulated portrait/landscape layouts, cross-game search and Dalgona page filtering were checked in-game; physical mobile touch testing of this UI revision is pending. The executor must still support each feature's required APIs.
 
 ## Auto Dodge engine
 

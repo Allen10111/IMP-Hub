@@ -1,0 +1,5 @@
+Method: built-in image_gen image editing, transparent_background=true.
+User selected this generated cutout after preview.
+
+Final prompt:
+Edit this image ONLY to erase the diffuse red glow around the logo. Remove all red haze, soft shadow, and semitransparent aura OUTSIDE the sharp I + circular badge + P silhouette. Outside the hard-edged logo silhouette must be empty alpha=0, with no visible pixels at all. Preserve every crisp red, white, and black logo shape exactly. Do not re-illustrate or enlarge the logo. Make a clean flat transparent cutout. Hard flat edges, no glow, no halo, no lighting or effects.
