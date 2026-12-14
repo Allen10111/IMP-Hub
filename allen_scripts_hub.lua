@@ -1,6 +1,7 @@
 -- Allen Scripts Hub: automatically opens the script for this experience.
 if not game:IsLoaded() then game.Loaded:Wait()end
 local routes={
+    [10768266283]="games/fearless_contract.lua",
     [7008097940]="games/ink_game.lua",
     [6331902150]="games/forsaken.lua",
     [10769763567]="games/hajime_rising.lua",

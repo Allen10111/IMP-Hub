@@ -1,0 +1,21 @@
+-- Built by Olivia — https://discord.gg/ojailbreaks
+-- Allen Scripts / Fearless Contract entry point. All gameplay features start OFF.
+assert(game.GameId == 10768266283, "Open Fearless Contract first")
+local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/"
+local function loadModule(path)
+    local source = game:HttpGet(root .. path .. "?fearless=1&t=" .. tostring(os.time()))
+    return assert(loadstring(source, "AllenScripts/" .. path))()
+end
+local env = type(getgenv) == "function" and getgenv() or _G
+local old = env.__ALLEN_GENERAL_HUB
+if old and type(old.Destroy) == "function" then old:Destroy() end
+local engine = loadModule("fearless_contract.lua")
+local library = loadModule("ui/moroelite_allen.lua")
+library.Folder = "AllenScriptsUI"
+local app = engine.Create()
+app.Schema = engine.Schema
+local ok, err = pcall(function() loadModule("ui/fearless_contract_interface.lua")(app, library, root) end)
+if not ok then app:Destroy(); library:Unload(); error(err, 0) end
+env.__ALLEN_GENERAL_HUB = app
+print("[Allen Scripts] Fearless Contract loaded; all four features OFF.")
+return app
