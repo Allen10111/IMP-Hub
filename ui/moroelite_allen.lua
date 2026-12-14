@@ -5424,7 +5424,8 @@ function Window:_DefaultTop(key, btn)
     elseif key == "key" then
         if self.ConfigsTab then self:SelectTab(self.ConfigsTab) else self:Notify({ Text = "Configs tab not created", Type = "warning" }) end
     elseif key == "settings" then
-        if self.SettingsTab then self:SelectTab(self.SettingsTab) else self:Notify({ Text = "Call Window:AddSettingsTab() first", Type = "warning" }) end
+        local tab = self.SettingsTab or self:AddSettingsTab()
+        self:SelectTab(tab)
     elseif key == "user" then
         self:OpenProfile()
     end
