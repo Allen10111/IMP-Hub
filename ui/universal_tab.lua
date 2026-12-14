@@ -3,7 +3,8 @@
 return function(ui, library, providedController)
     local controller = providedController
     if not controller then
-        local source = game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/universal_sword_flick.lua?t=" .. tostring(os.time()))
+        -- Keep the UI and engine API together when the raw main branch is cached.
+        local source = game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/3b39116bdb17ea3a0f327b6381f33d85d9c75051/universal_sword_flick.lua")
         controller = assert(loadstring(source, "AllenScripts/SwordFlick"))()
     end
     if type(controller.SetDurationMs) ~= "function" then
