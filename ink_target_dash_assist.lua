@@ -1,5 +1,2 @@
--- Dash + Attack is included in the licensed Allen Scripts Hub.
--- Set script_key to your own license before running this protected entry point.
-local run,err=loadstring(game:HttpGet("https://api.luarmor.net/files/v4/loaders/6a546618cd1147747fe1620c89ad4e4a.lua"))
-assert(run,err)
-return run()
+-- Key-free compatibility entry point for the Allen Scripts Hub.
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua"))()
