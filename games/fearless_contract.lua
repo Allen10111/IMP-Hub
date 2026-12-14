@@ -2,7 +2,7 @@
 -- Allen Scripts / Fearless Contract entry point. All gameplay features start OFF.
 assert(game.GameId == 10768266283, "Open Fearless Contract first")
 -- Keep the interface and controller API on one release revision.
-local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/f285fd21d41f7d6ca0fd6e026e26aa2e22cfd5ac/"
+local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/0d8a39408b6f79ea49f34c43cad20480fc2aff58/"
 local function loadModule(path)
     local source = game:HttpGet(root .. path)
     return assert(loadstring(source, "AllenScripts/" .. path))()
