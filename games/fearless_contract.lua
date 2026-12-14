@@ -1,9 +1,10 @@
 -- Built by Olivia — https://discord.gg/ojailbreaks
 -- Allen Scripts / Fearless Contract entry point. All gameplay features start OFF.
 assert(game.GameId == 10768266283, "Open Fearless Contract first")
-local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/main/"
+-- Keep the interface and controller API on one release revision.
+local root = "https://raw.githubusercontent.com/Allen10111/allen-scripts/31de4e364fca236020f04da84d6d455cf4cb1cfa/"
 local function loadModule(path)
-    local source = game:HttpGet(root .. path .. "?fearless=1&t=" .. tostring(os.time()))
+    local source = game:HttpGet(root .. path)
     return assert(loadstring(source, "AllenScripts/" .. path))()
 end
 local env = type(getgenv) == "function" and getgenv() or _G
