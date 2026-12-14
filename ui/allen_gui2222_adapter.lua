@@ -157,6 +157,19 @@ do
         message:AddLabel("This game is not supported yet.")
     end
 
+    -- Universal controls stay available even when the experience has no game-specific page.
+    do
+        local ok,result=pcall(function()
+            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
+            if hub.Destroyed then return end
+            return assert(loadstring(code,"AllenScripts/Universal"))()(ui,library)
+        end)
+        if ok and result then hub.Universal=result;tabs.Universal=result.Tab
+        elseif not ok and not hub.Destroyed then
+            ui:Notify({Title="Universal",Text="Could not load the Universal tab. Re-execute to retry.",Type="warning",Sound=false})
+            warn("[Allen Scripts Universal] "..tostring(result))
+        end
+    end
     -- Shared opt-in Script Users tab; loaded for every supported game UI.
     do
         local closed=false
@@ -186,7 +199,7 @@ do
     hub.GameTabs=tabs
     hub.SelectGame=function()return false end
     hub.SelectTab=function(_,name)if tabs[name]then ui:SelectTab(tabs[name])end end
-    local first=tabs.Combat or tabs.Movement or tabs["Red Light"]
+    local first=tabs.Combat or tabs.Movement or tabs["Red Light"] or tabs.Universal
     if not first then for _,tab in pairs(tabs)do first=tab;break end end
     if first then ui:SelectTab(first)end
     task.spawn(function()

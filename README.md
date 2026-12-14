@@ -14,6 +14,8 @@ Black tabbed interface inspired by Ringta's visible GUI layout, with Allen Scrip
 
 ## Included
 
+- Universal tab: Sword Flick starts OFF. When enabled, recognized sword Tool activations flick the character and camera left, right, then centre. Flick Angle ranges from 1° to 180° per side and defaults to 45°; angle changes apply on the next activation. Flick Speed ranges from 0.25x to 4x; higher is faster, and 1x takes 0.24 seconds. Turning it OFF, unequipping, dying or unloading restores normal rotation. It follows equipped swords across respawns, including classic names such as Windforce. Custom Tools can opt in with the boolean `AllenSwordFlick` attribute. The Universal tab is available in regular, dedicated and otherwise unsupported experiences. This changes local camera and character yaw; it adds no damage or hit registration.
+
 - Universal Remote Spy: disabled following a confirmed BAC anti-cheat kick while logging. Its hub switch is unavailable and standalone file stops before installing a hook. Logging previously observed outgoing calls without intentionally replaying or generating requests. Exact BAC trigger is unconfirmed.
 - Blade Ball Auto Parry: disabled after a BAC anti-cheat kick during testing (Error Code 267). Not verified for use. The hub switch is unavailable; the standalone file stops before running.
 - Blade Ball: Red Ball Beep sound notice. A short local beep plays once when the visible ball enters the native red/highlighted state, rearming after it stops being red. No automatic parry, keypress, movement, or remote requests. Includes main and training ball folders. Controlled by the hub under Alerts.
