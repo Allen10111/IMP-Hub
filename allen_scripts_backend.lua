@@ -23838,24 +23838,28 @@ return state
 
 ]====],
 SkyCombat=[====[
--- Sky Fighters native nearby attacks and local hitbox presentation. Hub controlled.
+-- Sky Fighters native fighting-style aura. Attack dimensions remain server controlled.
 return function(mode)
     assert(game.GameId == 8366716517, "Open Sky Fighters")
-    assert(mode == "aura" or mode == "hitboxes", "Unknown Sky Fighters combat mode")
+    local env = getgenv()
+    -- Retire the previous enemy-body expander before accepting any mode.
+    local retired = env.__ALLEN_SKY_hitboxes
+    if type(retired) == "table" and type(retired.Destroy) == "function" then retired:Destroy() end
+    if env.__ALLEN_SKY_hitboxes == retired then env.__ALLEN_SKY_hitboxes = nil end
+    assert(mode == "aura", "Sky Fighters attack hitbox dimensions are controlled by the server")
     local Players = game:GetService("Players")
     local Run = game:GetService("RunService")
     local UIS = game:GetService("UserInputService")
     local RS = game:GetService("ReplicatedStorage")
     local LP = Players.LocalPlayer
-    local env = getgenv()
-    local key = "__ALLEN_SKY_" .. mode
+    local key = "__ALLEN_SKY_aura"
     if env[key] and type(env[key].Destroy) == "function" then env[key]:Destroy() end
     local ranges = {
         AuraRadius = {10, 3, 30}, AttackIntervalMs = {250, 220, 2000},
-        HitboxSize = {8, 2, 25}, HitboxTransparency = {.65, 0, 1}, HitboxRange = {150, 10, 500},
     }
     local booleans = {TeamCheck = true, LineOfSight = true, AutoFace = true}
     local config = type(env.__ALLEN_SKY_COMBAT_CONFIG) == "table" and env.__ALLEN_SKY_COMBAT_CONFIG or {}
+    config.HitboxSize, config.HitboxTransparency, config.HitboxRange = nil, nil, nil
     local function number(value)
         local n = tonumber(value)
         return n and n == n and n ~= math.huge and n ~= -math.huge and n or nil
@@ -23865,9 +23869,9 @@ return function(mode)
     env.__ALLEN_SKY_COMBAT_CONFIG = config
     local state = {
         HubOnly = true, Enabled = false, Destroyed = false, Config = config,
-        Status = "Off", Actions = 0, Targets = 0, Modified = 0, Errors = 0,
+        Status = "Off", Actions = 0, Targets = 0, Errors = 0,
     }
-    local records, connections = {}, {}
+    local connections = {}
     local heartbeat, pendingRelease, facing
     local nextAttack, elapsed = 0, 0
     local states, statesModule
@@ -23903,52 +23907,6 @@ return function(mode)
             or native.HasAny(character, {"DamageImmune", "CombatDisabled", "Ragdolled", "CutsceneActive"}) then return end
         return character, humanoid, root
     end
-    local function restorePart(part)
-        local record = records[part]
-        if not record then return end
-        records[part] = nil
-        for property, original in pairs(record.Original) do
-            -- Another local feature may now own this property; keep its edit.
-            local ok, current = pcall(function() return part[property] end)
-            if ok and current == record.Written[property] then
-                local restored, err = pcall(function() part[property] = original end)
-                if not restored then state.LastError = tostring(err) end
-            end
-        end
-    end
-    local function restoreAll()
-        local parts = {}
-        for part in pairs(records) do parts[#parts + 1] = part end
-        for _, part in ipairs(parts) do restorePart(part) end
-        state.Modified = 0
-    end
-    local function restorePlayer(player)
-        local parts = {}
-        for part, record in pairs(records) do if record.Player == player then parts[#parts + 1] = part end end
-        for _, part in ipairs(parts) do restorePart(part) end
-    end
-    local function setPart(player, character, part)
-        local record = records[part]
-        if not record then
-            record = {Player = player, Character = character, Original = {}, Written = {}}
-            records[part] = record
-            state.Actions += 1
-        end
-        local values = {Size = Vector3.new(config.HitboxSize, config.HitboxSize, config.HitboxSize),
-            CanCollide = false, Transparency = config.HitboxTransparency}
-        for property, value in pairs(values) do
-            local current = part[property]
-            if record.Original[property] == nil or (record.Written[property] ~= nil and current ~= record.Written[property]) then
-                -- If an external edit is reasserted over, retain it as the new restore baseline.
-                record.Original[property] = current
-            end
-            record.Written[property] = value
-            part[property] = value
-            -- Engine properties may quantize numbers (notably Transparency) to float32.
-            -- Compare future reads against the value actually stored, not the Lua input.
-            record.Written[property] = part[property]
-        end
-    end
     local function releasePending()
         local lease = pendingRelease
         if not lease then return true end
@@ -23969,8 +23927,7 @@ return function(mode)
         releasePending()
         pendingRelease = nil
         restoreFacing()
-        restoreAll()
-        state.Targets = 0
+        state.Targets, state.Style = 0, nil
     end
     local function ownBlocked(character, native)
         return UIS:GetFocusedTextBox() ~= nil
@@ -23986,8 +23943,45 @@ return function(mode)
         params.FilterDescendantsInstances = {character, otherCharacter}
         return workspace:Raycast(root.Position, otherRoot.Position - root.Position, params) == nil
     end
-    local sizes = {Fists = Vector3.new(6, 6, 6), Pole = Vector3.new(7.5, 6, 7.5)}
+    -- Sizes and offsets mirror the native server definitions; they are eligibility checks.
+    local profiles = {
+        Fists = {Power = "Fists", Move = "Fists", Size = Vector3.new(6, 6, 6)},
+        Pole = {Power = "Pole", Move = "Pole", Size = Vector3.new(7.5, 6, 7.5)},
+        Katana = {Power = "Styles", Move = "Katana", Size = Vector3.new(6, 6, 6)},
+        Scythe = {Power = "Styles", Move = "Scythe", Size = Vector3.new(6, 6, 6)},
+        Striker = {Power = "Styles", Move = "Striker", Size = Vector3.new(6, 6, 6), Legacy = true},
+        Gun = {Power = "Styles", Move = "Gun", Size = Vector3.new(6, 6, 6)},
+    }
     local offset = CFrame.new(0, 1, -4)
+    local function definition(profile)
+        local modules = RS:FindFirstChild("Modules")
+        local gameplay = modules and modules:FindFirstChild("Gameplay")
+        local powers = gameplay and gameplay:FindFirstChild("Powers")
+        local power = powers and powers:FindFirstChild(profile.Power)
+        local moves = power and power:FindFirstChild("Moves")
+        local move = moves and moves:FindFirstChild(profile.Move)
+        local activation = move and move:FindFirstChild("Activation")
+        local template = move and move:FindFirstChild("Tool")
+        if not activation or not activation:IsA("ModuleScript") or not template or not template:IsA("Tool") then return end
+        if not profile.Legacy then
+            local client, server = move:FindFirstChild("Client"), move:FindFirstChild("Server")
+            if not client or not client:IsA("ModuleScript") or not server or not server:IsA("ModuleScript") then return end
+        end
+        return move
+    end
+    local function toolProfile(tool)
+        if tool:GetAttribute("IsWeapon") == false then return end
+        local powerId, moveId = tool:GetAttribute("PowerId"), tool:GetAttribute("MoveId")
+        local profile
+        if powerId == nil and moveId == nil then
+            -- Older native tools have no metadata. Their names must still resolve to a real definition.
+            profile = profiles[tool.Name]
+        elseif type(powerId) == "string" and type(moveId) == "string" then
+            local candidate = profiles[moveId]
+            if candidate and candidate.Power == powerId and candidate.Move == moveId then profile = candidate end
+        end
+        if profile and definition(profile) then return profile end
+    end
     local function overlaps(root, size, character)
         local params = OverlapParams.new()
         params.FilterType = Enum.RaycastFilterType.Include
@@ -23999,11 +23993,12 @@ return function(mode)
     end
     local function equipped(character)
         for _, tool in ipairs(character:GetChildren()) do
-            if tool:IsA("Tool") and sizes[tool.Name] then
+            if tool:IsA("Tool") then
+                local profile = toolProfile(tool)
                 local begin = tool:FindFirstChild("HotbarActivated")
                 local finish = tool:FindFirstChild("HotbarDeactivated")
-                if begin and begin:IsA("BindableEvent") and finish and finish:IsA("BindableEvent") then
-                    return tool, begin, finish
+                if profile and begin and begin:IsA("BindableEvent") and finish and finish:IsA("BindableEvent") then
+                    return tool, begin, finish, profile
                 end
             end
         end
@@ -24017,8 +24012,9 @@ return function(mode)
             releasePending(); restoreFacing(); state.Status = "Waiting for native recovery / text input"; return
         end
         if not releasePending() then state.Status = "Waiting for native weapon release"; return end
-        local tool, begin, finish = equipped(character)
-        if not tool then restoreFacing(); state.Status = "Equip Fists or Pole"; return end
+        local tool, begin, finish, profile = equipped(character)
+        state.Style = profile and profile.Move or nil
+        if not tool then restoreFacing(); state.Status = "Equip a supported fighting style"; return end
         if not tool.Enabled or tool:GetAttribute("OnCooldown") == true or tool:GetAttribute("CombatRulesBlocked") == true then
             state.Status = "Waiting for native weapon cooldown"; return
         end
@@ -24049,7 +24045,7 @@ return function(mode)
             end
         end
         -- Radius is a target filter; native frontal overlap and server hit validation still apply.
-        if not overlaps(root, sizes[tool.Name], chosenCharacter) then
+        if not overlaps(root, profile.Size, chosenCharacter) then
             restoreFacing(); state.Status = "Target outside native weapon box"; return
         end
         if tool.Parent ~= character or not live(chosenCharacter) or ownBlocked(character, native)
@@ -24064,26 +24060,7 @@ return function(mode)
         if not ok then restoreFacing(); error(err, 0) end
         if not released then error(state.LastError or "Native weapon release failed", 0) end
         state.Actions += 1
-        state.Status = "Native attack requested · " .. chosen.Name
-    end
-    local function hitboxStep(character, root, native)
-        if character:FindFirstChildOfClass("ForceField")
-            or native.HasAny(character, {"CombatDisabled", "CutsceneActive"}) then
-            restoreAll(); state.Targets = 0; state.Status = "Waiting for combat round"; return
-        end
-        local present, count = {}, 0
-        for _, player in ipairs(Players:GetPlayers()) do
-            local otherCharacter, _, otherRoot = eligible(player, native)
-            if otherRoot and (otherRoot.Position - root.Position).Magnitude <= config.HitboxRange then
-                setPart(player, otherCharacter, otherRoot)
-                present[otherRoot], count = true, count + 1
-            end
-        end
-        local stale = {}
-        for part in pairs(records) do if not present[part] then stale[#stale + 1] = part end end
-        for _, part in ipairs(stale) do restorePart(part) end
-        state.Targets, state.Modified = count, count
-        state.Status = tostring(count) .. " local hitboxes · server hit validation applies"
+        state.Status = profile.Move .. " attack requested · " .. chosen.Name
     end
     function state:SetOption(name, value)
         local spec = ranges[name]
@@ -24106,8 +24083,7 @@ return function(mode)
         if not native or not root then
             cleanup(); self.Status = not native and "Waiting for native combat state" or "Waiting for character"; return
         end
-        if mode == "aura" then auraStep(now or os.clock(), character, root, native)
-        else hitboxStep(character, root, native) end
+        auraStep(now or os.clock(), character, root, native)
     end
     function state:SetEnabled(enabled)
         self.Enabled = false
@@ -24116,9 +24092,6 @@ return function(mode)
         elapsed, nextAttack = 0, 0
         if enabled ~= true or self.Destroyed then self.Status = "Off"; return end
         self.Enabled, self.Status = true, "Starting " .. mode
-        connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
-            restorePlayer(player)
-        end)
         local function characterChanged()
             cleanup()
             nextAttack = 0
@@ -24139,10 +24112,8 @@ return function(mode)
         end)
     end
     function state:GetSnapshot()
-        local modified = 0
-        for _ in pairs(records) do modified += 1 end
         return {Enabled = self.Enabled, Status = self.Status, Actions = self.Actions, Targets = self.Targets,
-            Modified = modified, LastError = self.LastError, Errors = self.Errors}
+            Style = self.Style, LastError = self.LastError, Errors = self.Errors}
     end
     function state:Destroy()
         if self.Destroyed then return end
@@ -24156,15 +24127,17 @@ end
 
 ]====],
 SkyCombatControls=[====[
--- Sky Fighters combat options. Creating controls never enables either feature.
+-- Sky Fighters Aura options. Creating controls never enables gameplay.
 return function(section, env, mode)
-    assert(mode == "aura" or mode == "hitboxes", "Unknown Sky Fighters control group")
+    mode = mode or "aura"
+    assert(mode == "aura", "Unknown Sky Fighters control group")
     local specs = {
         AuraRadius = { 3, 30, 10 }, AttackIntervalMs = { 220, 2000, 250 },
-        HitboxSize = { 2, 25, 8 }, HitboxTransparency = { 0, 1, .65 }, HitboxRange = { 10, 500, 150 },
         TeamCheck = true, LineOfSight = true, AutoFace = true,
     }
     local controls = {}
+    -- The old body-expansion group and its cross-group registry are retired.
+    env.__ALLEN_SKY_COMBAT_UI = nil
     local function number(value, spec, fallback)
         local n = tonumber(value)
         if not n or n ~= n or math.abs(n) == math.huge then return fallback end
@@ -24173,33 +24146,23 @@ return function(section, env, mode)
     local function config()
         local c = env.__ALLEN_SKY_COMBAT_CONFIG
         if type(c) ~= "table" then c = {}; env.__ALLEN_SKY_COMBAT_CONFIG = c end
+        c.HitboxSize, c.HitboxTransparency, c.HitboxRange = nil, nil, nil
         for key, spec in pairs(specs) do
             if type(spec) == "table" then c[key] = number(c[key], spec, spec[3])
             elseif type(c[key]) ~= "boolean" then c[key] = spec end
         end
         return c
     end
-    -- Weak values synchronize shared options without polling or retaining old windows.
-    local registry = env.__ALLEN_SKY_COMBAT_UI
-    if type(registry) ~= "table" then
-        registry = setmetatable({}, { __mode = "v" })
-        env.__ALLEN_SKY_COMBAT_UI = registry
-    end
-    local function syncGroup(group, c)
-        for key in pairs(specs) do
-            if group[key] then group[key].Set(key == "HitboxTransparency" and c[key] * 100 or c[key], true) end
-        end
-    end
     local function sync()
         local c = config()
-        for _, group in pairs(registry) do if type(group) == "table" then syncGroup(group, c) end end
+        for key in pairs(specs) do if controls[key] then controls[key].Set(c[key], true) end end
     end
     local function setOption(key, value)
         local c = config()
         local spec = specs[key]
         if type(spec) == "table" then value = number(value, spec, c[key])
         elseif type(value) ~= "boolean" then value = c[key] end
-        local state = env["__ALLEN_SKY_" .. mode]
+        local state = env.__ALLEN_SKY_aura
         if type(state) == "table" and not state.Destroyed and type(state.SetOption) == "function" then
             local ok, err = state:SetOption(key, value)
             if ok == false then sync(); return false, err end
@@ -24210,31 +24173,22 @@ return function(section, env, mode)
         return true
     end
     local initial = config()
-    local function slider(key, name, suffix, decimals, tooltip, scale)
-        scale = scale or 1
+    local function slider(key, name, suffix, decimals, tooltip)
         local spec = specs[key]
-        controls[key] = section:AddSlider({ Name = name, Min = spec[1] * scale, Max = spec[2] * scale,
-            Default = initial[key] * scale, Decimals = decimals, Suffix = suffix, NoConfig = true,
-            Tooltip = tooltip, Callback = function(value) setOption(key, value / scale) end })
+        controls[key] = section:AddSlider({ Name = name, Min = spec[1], Max = spec[2],
+            Default = initial[key], Decimals = decimals, Suffix = suffix, NoConfig = true,
+            Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     local function toggle(key, name, tooltip)
         -- The library defers callbacks for true defaults; initialize silently below instead.
         controls[key] = section:AddToggle({ Name = name, Default = false, NoConfig = true, NoFastMenu = true,
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
-    if mode == "aura" then
-        slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Native melee overlap and server hit validation still apply.")
-        slider("AttackIntervalMs", "Attack Interval", " ms", 0, "Minimum time between equipped Fists / Pole attack requests. Native cooldowns remain active.")
-        toggle("LineOfSight", "Line of Sight", "Require a clear path to the target before attacking.")
-        toggle("AutoFace", "Face Target", "Turn toward the nearby target without moving your character's position.")
-    else
-        slider("HitboxSize", "Hitbox Size", " studs", 1, "Local size of eligible opponents' root parts. Server hit validation still applies.")
-        slider("HitboxTransparency", "Hitbox Transparency", "%", 0, "0% is visible; 100% is invisible. Original appearance returns when disabled.", 100)
-        slider("HitboxRange", "Hitbox Range", " studs", 0, "Only expand eligible opponents within this distance.")
-    end
-    toggle("TeamCheck", "Team Check", "Skip players on your team for both Kill Aura and Hitbox Expander.")
-    local nextId = (tonumber(registry.NextId) or 0) + 1
-    registry.NextId, registry[nextId] = nextId, controls
+    slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")
+    slider("AttackIntervalMs", "Attack Interval", " ms", 0, "Minimum time between equipped Fists, Pole, Katana, Scythe, Striker or Gun attacks. Native cooldowns remain active.")
+    toggle("LineOfSight", "Line of Sight", "Require a clear path to the target before attacking.")
+    toggle("AutoFace", "Face Target", "Turn toward the nearby target without moving your character's position.")
+    toggle("TeamCheck", "Team Check", "Skip players on your team when choosing a Kill Aura target.")
     controls.Sync = sync
     sync()
     return controls
@@ -28721,6 +28675,11 @@ local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local LP=Players.LocalPlayer
 local env=getgenv()
+-- Restore the retired opponent-body expander, including standalone copies.
+do
+    local retired=env.__ALLEN_SKY_hitboxes
+    if retired and type(retired.Destroy)=="function" then retired:Destroy() end
+end
 if env.__ALLEN_GENERAL_HUB then env.__ALLEN_GENERAL_HUB:Destroy() end
 if env.__ALLEN_SCRIPTS_HUB then env.__ALLEN_SCRIPTS_HUB:Destroy() end
 local hub={Version="2026-11-27-r58",Destroyed=false,Connections={},Controllers={},Busy={},Rows={}}
@@ -28766,8 +28725,7 @@ local features={
     {Id="silentaim",Section="Jailbreak",Category="Aim",Name="Silent Aim",Subtitle="Jailbreak projectile adapter",Game=245662005,Source="SilentAim"},
     {Id="sky_safeplatforms",Section="Sky Fighters",Category="Movement",Name="Safe Platforms",Subtitle="Whole-arena solid stud floor · partly transparent",Game=8366716517,Key="__ALLEN_SKY_safeplatforms",Source="SkyPlatforms"},
     {Id="sky_antifall",Section="Sky Fighters",Category="Movement",Name="Anti Fall",Subtitle="Returns to recently verified safe ground",Game=8366716517,Key="__ALLEN_SKY_antifall",Source="SkyProtection"},
-    {Id="sky_aura",Section="Sky Fighters",Category="Combat",Name="Kill Aura",Subtitle="Equipped Fists / Pole · native attacks and cooldowns",Game=8366716517,Key="__ALLEN_SKY_aura",Source="SkyCombat",Mode="aura"},
-    {Id="sky_hitboxes",Section="Sky Fighters",Category="Combat",Name="Hitbox Expander",Subtitle="Local enemy root size · restores on OFF",Game=8366716517,Key="__ALLEN_SKY_hitboxes",Source="SkyCombat",Mode="hitboxes"},
+    {Id="sky_aura",Section="Sky Fighters",Category="Combat",Name="Kill Aura",Subtitle="All six fighting styles · equipped native attacks",Game=8366716517,Key="__ALLEN_SKY_aura",Source="SkyCombat",Mode="aura"},
     {Id="match_dodgeitem",Section="Sky Fighters",Category="Combat",Name="Auto Dodge",Subtitle="Flowstate Dodge item · native cooldowns",Game=8366716517,Key="__ALLEN_MATCH_dodgeitem",Source="Match",Mode="dodgeitem"},
     {Id="match_esp",Section="Sky Fighters",Category="Alerts",Name="Player ESP",Subtitle="Player highlights",Game=8366716517,Key="__ALLEN_MATCH_esp",Source="Match",Mode="esp"},
     {Id="match_dodge",Section="Sky Fighters",Category="Combat",Name="Attack Warnings",Subtitle="Native hitboxes · all current fighting styles",Game=8366716517,Key="__ALLEN_MATCH_dodge",Source="Match",Mode="dodge"},
@@ -29415,7 +29373,7 @@ do
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
                 hub.BFNFControls=attach(section,env)
             end
-            if feature.Id=="sky_aura" or feature.Id=="sky_hitboxes" then
+            if feature.Id=="sky_aura" then
                 local attach=assert(loadstring(SOURCES.SkyCombatControls,"AllenScripts/SkyCombatControls"))()
                 hub.SkyCombatControls=hub.SkyCombatControls or {}
                 hub.SkyCombatControls[feature.Mode]=attach(section,env,feature.Mode)
