@@ -149,6 +149,11 @@ do
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
                 hub.BFNFControls=attach(section,env)
             end
+            if feature.Id=="sky_aura" or feature.Id=="sky_hitboxes" then
+                local attach=assert(loadstring(SOURCES.SkyCombatControls,"AllenScripts/SkyCombatControls"))()
+                hub.SkyCombatControls=hub.SkyCombatControls or {}
+                hub.SkyCombatControls[feature.Mode]=attach(section,env,feature.Mode)
+            end
         end end
 
         sections[gameName]=groups
