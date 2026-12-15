@@ -7905,12 +7905,100 @@ env.__FNP_AUTOPLAY=state
 return state
 
 ]====],
+BFNFControls=[====[
+-- Basically FNF playback controls. Options remain available before Auto Play starts.
+return function(section, env)
+    local presets = {
+        Legit = { Accuracy = 95, MissChance = 3 },
+        Blatant = { Accuracy = 100, MissChance = 0 },
+    }
+    local controls = {}
+    local function percent(value, fallback)
+        local n = tonumber(value)
+        if not n or n ~= n or math.abs(n) == math.huge then return fallback end
+        return math.clamp(n, 0, 100)
+    end
+    local function config()
+        local c = env.__BFNF_AUTOPLAY_CONFIG
+        if type(c) ~= "table" then c = {}; env.__BFNF_AUTOPLAY_CONFIG = c end
+        if not presets[c.Mode] and c.Mode ~= "Custom" then c.Mode = "Legit" end
+        local defaults = presets[c.Mode] or presets.Legit
+        c.Accuracy = percent(c.Accuracy, defaults.Accuracy)
+        c.MissChance = percent(c.MissChance, defaults.MissChance)
+        return c
+    end
+    local function sync()
+        local c = config()
+        if controls.Mode then controls.Mode.Set(c.Mode, true) end
+        if controls.Accuracy then controls.Accuracy.Set(c.Accuracy, true) end
+        if controls.MissChance then controls.MissChance.Set(c.MissChance, true) end
+    end
+    local function controller()
+        local state = env.__BFNF_AUTOPLAY
+        return type(state) == "table" and not state.Destroyed and state or nil
+    end
+    local function setMode(mode)
+        local state = controller()
+        if state and type(state.SetMode) == "function" then
+            state:SetMode(mode)
+        else
+            local c = config()
+            c.Mode = mode
+            local preset = presets[mode]
+            if preset then c.Accuracy, c.MissChance = preset.Accuracy, preset.MissChance end
+        end
+        sync()
+    end
+    local function setOption(key, value)
+        local c = config()
+        value = percent(value, c[key])
+        local state = controller()
+        if state and type(state.SetOption) == "function" then
+            state:SetOption(key, value)
+        else
+            c[key], c.Mode = value, "Custom"
+        end
+        sync()
+    end
+    local initial = config()
+    controls.Mode = section:AddDropdown({
+        Name = "Play Style", Options = { "Legit", "Blatant", "Custom" }, Default = initial.Mode, NoConfig = true,
+        Tooltip = "Legit: 95% timing accuracy, 3% misses. Blatant: centered timing, no intentional misses. Custom keeps your sliders.",
+        Callback = setMode,
+    })
+    controls.Accuracy = section:AddSlider({
+        Name = "Timing Accuracy", Min = 0, Max = 100, Default = initial.Accuracy, Decimals = 1, Suffix = "%", NoConfig = true,
+        Tooltip = "Higher values press closer to the note center. Lower values vary early/late timing. This is not an exact final-score percentage.",
+        Callback = function(value) setOption("Accuracy", value) end,
+    })
+    controls.MissChance = section:AddSlider({
+        Name = "Miss Chance", Min = 0, Max = 100, Default = initial.MissChance, Decimals = 1, Suffix = "%", NoConfig = true,
+        Tooltip = "Chance to intentionally skip each new note. 0% skips none; 100% skips every note. Skipped holds miss their head too.",
+        Callback = function(value) setOption("MissChance", value) end,
+    })
+    sync()
+    return controls
+end
+
+]====],
 BFNF=[====[
 -- Allen Scripts Hub: Basically FNF: Remix. Native lane input, hub controls only.
 assert(game.GameId==2443177453,"Open Basically FNF: Remix")
 assert(type(getfenv)=="function" and debug and type(debug.getupvalues)=="function","Executor requires getfenv and debug.getupvalues")
 local env=getgenv()
 if env.__BFNF_AUTOPLAY then env.__BFNF_AUTOPLAY:Destroy() end
+local presets={Legit={Accuracy=95,MissChance=3},Blatant={Accuracy=100,MissChance=0}}
+local function percent(value,fallback)
+    local number=tonumber(value)
+    if not number or number~=number or number==math.huge or number==-math.huge then return fallback end
+    return math.clamp(number,0,100)
+end
+local config=type(env.__BFNF_AUTOPLAY_CONFIG)=="table" and env.__BFNF_AUTOPLAY_CONFIG or {}
+if config.Mode~="Legit" and config.Mode~="Blatant" and config.Mode~="Custom" then config.Mode="Legit" end
+local defaults=presets[config.Mode] or presets.Legit
+config.Accuracy=percent(config.Accuracy,defaults.Accuracy)
+config.MissChance=percent(config.MissChance,defaults.MissChance)
+env.__BFNF_AUTOPLAY_CONFIG=config
 local LP=game:GetService("Players").LocalPlayer
 local main=LP:WaitForChild("PlayerGui"):WaitForChild("Main",10)
 assert(main and main:FindFirstChild("FNFMain"),"Note engine not ready")
@@ -7984,7 +8072,36 @@ else
     end
 end
 assert(settingsOf(native.NoteInput),"Native note settings unavailable")
-local state={HubOnly=true,Enabled=false,Destroyed=false,Held={},Seen=setmetatable({},{__mode="k"}),Hits=0,Holds=0,Errors=0,Status="Off"}
+local state={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Held={},Seen=setmetatable({},{__mode="k"}),Decisions=setmetatable({},{__mode="k"}),Hits=0,Holds=0,Skipped=0,Errors=0,Status="Off"}
+local random=Random.new()
+function state:SetMode(mode)
+    if mode~="Custom" and not presets[mode] then return false,"Unknown play mode" end
+    config.Mode=mode
+    if presets[mode] then
+        config.Accuracy=presets[mode].Accuracy
+        config.MissChance=presets[mode].MissChance
+    end
+    return true
+end
+function state:SetOption(key,value)
+    if key=="Mode" then return self:SetMode(value) end
+    if key~="Accuracy" and key~="MissChance" then return false,"Unknown autoplay option" end
+    local number=percent(value,nil)
+    if not number then return false,"Expected a finite percentage" end
+    config[key]=number
+    config.Mode="Custom"
+    return true
+end
+function state:Plan(note)
+    local plan=self.Decisions[note]
+    if plan then return plan end
+    local miss=config.MissChance>=100 or (config.MissChance>0 and random:NextNumber()<config.MissChance/100)
+    local range=(1-config.Accuracy/100)*engine.LateWindow*.8
+    plan={Miss=miss,Target=not miss and range>0 and (random:NextNumber()*2-1)*range or 0}
+    self.Decisions[note]=plan
+    if miss then self.Skipped+=1 end
+    return plan
+end
 local activity,lastActivity
 local function findActivity()
     assert(type(getgc)=="function","Anti AFK needs getgc support")
@@ -8043,7 +8160,8 @@ function state:SetEnabled(value)
     self.Status=self.Enabled and "Waiting for song" or "Off"
 end
 function state:GetSnapshot()
-    return {Enabled=self.Enabled,Status=self.Status,Hits=self.Hits,Holds=self.Holds,Errors=self.Errors,LastError=self.LastError,Engine=engine.Kind}
+    return {Enabled=self.Enabled,Status=self.Status,Hits=self.Hits,Holds=self.Holds,Skipped=self.Skipped,Errors=self.Errors,LastError=self.LastError,Engine=engine.Kind,
+        Mode=config.Mode,Accuracy=config.Accuracy,MissChance=config.MissChance}
 end
 function state:Destroy()
     if self.Destroyed then return end
@@ -8081,8 +8199,13 @@ function state:Step(dt)
             if nextNote and nextNote.Parent and (not note or not note.Parent or math.abs(nextNote.Position.Y.Scale)<math.abs(note.Position.Y.Scale)) then note=nextNote end
             if note and note.Parent and not self.Seen[note] then
                 local timeLeft=note.Position.Y.Scale*direction/speed
-                -- Render-step midpoint targeting; late notes outside the native window are skipped.
-                if timeLeft<=math.min(dt*0.5,0.012) and timeLeft>=-engine.LateWindow then
+                -- Decide once near the native window. Keep plans across OFF/ON and option changes;
+                -- weak note keys naturally retire old charts without rerolling a live skipped note.
+                local plan=timeLeft<=engine.LateWindow and timeLeft>=-engine.LateWindow and self:Plan(note)
+                -- Accuracy controls timing precision, not a fabricated final score. A missed
+                -- head receives no input; the game's own miss/hold tracking handles its result.
+                local threshold=plan and math.min(plan.Target+math.min(dt*0.5,0.012),engine.LateWindow)
+                if plan and not plan.Miss and timeLeft<=threshold and timeLeft>=-engine.LateWindow then
                     if self.Held[lane] and not data.holding then self:ReleaseLane(lane) end
                     if not self.Held[lane] then
                         local key=engine.Key(lane)
@@ -28881,6 +29004,10 @@ do
             if feature.Id=="silentaim" then
                 section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",NoConfig=true,
                     Callback=function(v)env.__ALLEN_SILENT_AIM_RADIUS=v end})
+            end
+            if feature.Id=="bfnf" then
+                local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
+                hub.BFNFControls=attach(section,env)
             end
         end end
         sections[name]=groups

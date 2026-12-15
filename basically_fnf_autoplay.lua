@@ -3,6 +3,18 @@ assert(game.GameId==2443177453,"Open Basically FNF: Remix")
 assert(type(getfenv)=="function" and debug and type(debug.getupvalues)=="function","Executor requires getfenv and debug.getupvalues")
 local env=getgenv()
 if env.__BFNF_AUTOPLAY then env.__BFNF_AUTOPLAY:Destroy() end
+local presets={Legit={Accuracy=95,MissChance=3},Blatant={Accuracy=100,MissChance=0}}
+local function percent(value,fallback)
+    local number=tonumber(value)
+    if not number or number~=number or number==math.huge or number==-math.huge then return fallback end
+    return math.clamp(number,0,100)
+end
+local config=type(env.__BFNF_AUTOPLAY_CONFIG)=="table" and env.__BFNF_AUTOPLAY_CONFIG or {}
+if config.Mode~="Legit" and config.Mode~="Blatant" and config.Mode~="Custom" then config.Mode="Legit" end
+local defaults=presets[config.Mode] or presets.Legit
+config.Accuracy=percent(config.Accuracy,defaults.Accuracy)
+config.MissChance=percent(config.MissChance,defaults.MissChance)
+env.__BFNF_AUTOPLAY_CONFIG=config
 local LP=game:GetService("Players").LocalPlayer
 local main=LP:WaitForChild("PlayerGui"):WaitForChild("Main",10)
 assert(main and main:FindFirstChild("FNFMain"),"Note engine not ready")
@@ -76,7 +88,36 @@ else
     end
 end
 assert(settingsOf(native.NoteInput),"Native note settings unavailable")
-local state={HubOnly=true,Enabled=false,Destroyed=false,Held={},Seen=setmetatable({},{__mode="k"}),Hits=0,Holds=0,Errors=0,Status="Off"}
+local state={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Held={},Seen=setmetatable({},{__mode="k"}),Decisions=setmetatable({},{__mode="k"}),Hits=0,Holds=0,Skipped=0,Errors=0,Status="Off"}
+local random=Random.new()
+function state:SetMode(mode)
+    if mode~="Custom" and not presets[mode] then return false,"Unknown play mode" end
+    config.Mode=mode
+    if presets[mode] then
+        config.Accuracy=presets[mode].Accuracy
+        config.MissChance=presets[mode].MissChance
+    end
+    return true
+end
+function state:SetOption(key,value)
+    if key=="Mode" then return self:SetMode(value) end
+    if key~="Accuracy" and key~="MissChance" then return false,"Unknown autoplay option" end
+    local number=percent(value,nil)
+    if not number then return false,"Expected a finite percentage" end
+    config[key]=number
+    config.Mode="Custom"
+    return true
+end
+function state:Plan(note)
+    local plan=self.Decisions[note]
+    if plan then return plan end
+    local miss=config.MissChance>=100 or (config.MissChance>0 and random:NextNumber()<config.MissChance/100)
+    local range=(1-config.Accuracy/100)*engine.LateWindow*.8
+    plan={Miss=miss,Target=not miss and range>0 and (random:NextNumber()*2-1)*range or 0}
+    self.Decisions[note]=plan
+    if miss then self.Skipped+=1 end
+    return plan
+end
 local activity,lastActivity
 local function findActivity()
     assert(type(getgc)=="function","Anti AFK needs getgc support")
@@ -135,7 +176,8 @@ function state:SetEnabled(value)
     self.Status=self.Enabled and "Waiting for song" or "Off"
 end
 function state:GetSnapshot()
-    return {Enabled=self.Enabled,Status=self.Status,Hits=self.Hits,Holds=self.Holds,Errors=self.Errors,LastError=self.LastError,Engine=engine.Kind}
+    return {Enabled=self.Enabled,Status=self.Status,Hits=self.Hits,Holds=self.Holds,Skipped=self.Skipped,Errors=self.Errors,LastError=self.LastError,Engine=engine.Kind,
+        Mode=config.Mode,Accuracy=config.Accuracy,MissChance=config.MissChance}
 end
 function state:Destroy()
     if self.Destroyed then return end
@@ -173,8 +215,13 @@ function state:Step(dt)
             if nextNote and nextNote.Parent and (not note or not note.Parent or math.abs(nextNote.Position.Y.Scale)<math.abs(note.Position.Y.Scale)) then note=nextNote end
             if note and note.Parent and not self.Seen[note] then
                 local timeLeft=note.Position.Y.Scale*direction/speed
-                -- Render-step midpoint targeting; late notes outside the native window are skipped.
-                if timeLeft<=math.min(dt*0.5,0.012) and timeLeft>=-engine.LateWindow then
+                -- Decide once near the native window. Keep plans across OFF/ON and option changes;
+                -- weak note keys naturally retire old charts without rerolling a live skipped note.
+                local plan=timeLeft<=engine.LateWindow and timeLeft>=-engine.LateWindow and self:Plan(note)
+                -- Accuracy controls timing precision, not a fabricated final score. A missed
+                -- head receives no input; the game's own miss/hold tracking handles its result.
+                local threshold=plan and math.min(plan.Target+math.min(dt*0.5,0.012),engine.LateWindow)
+                if plan and not plan.Miss and timeLeft<=threshold and timeLeft>=-engine.LateWindow then
                     if self.Held[lane] and not data.holding then self:ReleaseLane(lane) end
                     if not self.Held[lane] then
                         local key=engine.Key(lane)

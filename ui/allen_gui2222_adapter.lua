@@ -145,6 +145,10 @@ do
                 section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",NoConfig=true,
                     Callback=function(v)env.__ALLEN_SILENT_AIM_RADIUS=v end})
             end
+            if feature.Id=="bfnf" then
+                local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
+                hub.BFNFControls=attach(section,env)
+            end
         end end
 
         sections[gameName]=groups
