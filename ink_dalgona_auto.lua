@@ -16,7 +16,7 @@ local function connectionAlive(connection)
     return not ok or value~=false
 end
 local M=env.__ALLEN_DALGONA_MANAGER
-if M and not M.Destroyed and not M.ConnectionCompat then
+if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
     M.Destroyed=true
     pcall(M.DropContext,M)
     if M.Connection then pcall(function()M.Connection:Disconnect()end)end
@@ -28,7 +28,7 @@ if M and not M.Destroyed and not M.ConnectionCompat then
     env.__ALLEN_DALGONA_MANAGER=nil;M=nil
 end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -169,15 +169,25 @@ if not M or M.Destroyed then
         end
     end
     local elapsed=0
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         elapsed+=dt;if elapsed<.05 then return end;elapsed=0
         local ok,err=pcall(M.Step,M)
         if not ok then
-            for _,c in pairs(M.Controllers) do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120) end
-            M:DropContext();warn("[Allen Dalgona] "..tostring(err))
+            for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120)end
+            M:DropContext();M:SyncEngine();warn("[Allen Dalgona] "..tostring(err))
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=enabled("auto")or enabled("lighter")or enabled("anticrack")
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            elapsed=0
+            if self.Context or self.LighterSet then self:DropContext()end
+        elseif not self.Connection then
+            elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_DALGONA_"..mode
         if self.Controllers[mode] then
@@ -187,12 +197,22 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Requests=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if not self.Enabled then
                 if mode=="anticrack" then releaseGuard(M.Context) end
                 if mode=="lighter" then releaseLighter(M.Context) end
                 self.Status="Off"
-            else self.Status="Waiting for Dalgona";M.NextScan=0;M:Step() end
+            else self.Status="Waiting for Dalgona";M.NextScan=0 end
+            M:SyncEngine()
+            if self.Enabled then
+                local ok,err=pcall(M.Step,M)
+                if not ok then
+                    self.Enabled=false;self.Status="Stopped: "..tostring(err):sub(1,120)
+                    M:DropContext();M:SyncEngine();error(err,0)
+                end
+            end
         end
         function c:GetSnapshot() return {Enabled=self.Enabled,Status=self.Status,Requests=self.Requests} end
         function c:Destroy()
@@ -201,7 +221,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers) then
-                M:DropContext();M.Destroyed=true;M.Connection:Disconnect()
+                M:DropContext();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_DALGONA_MANAGER==M then env.__ALLEN_DALGONA_MANAGER=nil end
             end
         end

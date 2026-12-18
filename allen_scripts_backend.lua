@@ -7943,15 +7943,26 @@ local function step()
         State.Status=State.Light=="green" and "Green light · manual movement" or "Waiting for light signal · manual movement"
     end
 end
+local startActiveWork
+local function stopActiveWork()
+    RunService:UnbindFromRenderStep(renderName)
+    if imageConnection then imageConnection:Disconnect();imageConnection=nil end
+    if characterConnection then characterConnection:Disconnect();characterConnection=nil end
+    for _,c in ipairs(State.Connections)do c:Disconnect()end
+    table.clear(State.Connections);checkElapsed=0
+end
 function State:SetEnabled(value)
     if self.Destroyed then return end
     value=value==true
     if self.Enabled==value then return end
     if value then
         self.Enabled=true;self.Light="unknown";self.Source="None";self.Status="Waiting for light signal"
-        image=nil;bindImage()
+        image=nil
+        local ok,err=pcall(startActiveWork)
+        if not ok then self:SetEnabled(false);error(err,0)end
+        bindImage()
     else
-        self.Enabled=false;release()
+        self.Enabled=false;stopActiveWork();release()
         if imageConnection then imageConnection:Disconnect();imageConnection=nil end
         image=nil;self.Light="unknown";self.Status="Off"
     end
@@ -7968,6 +7979,7 @@ function State:Destroy()
     table.clear(self.Connections)
     if env.__ALLEN_INK_RLGL==self then env.__ALLEN_INK_RLGL=nil end
 end
+startActiveWork=function()
 local remotes=RS:FindFirstChild("Remotes")
 local effect=remotes and remotes:FindFirstChild("Effects")
 assert(effect and effect:IsA("RemoteEvent"),"Native traffic-light event is unavailable")
@@ -8008,9 +8020,9 @@ RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+1,functio
     end)
     if not ok then State:SetEnabled(false);State.Status="Stopped: "..tostring(err):sub(1,120);warn("[Ink RLGL] "..tostring(err)) end
 end)
+end
 env.__ALLEN_INK_RLGL=State
 return State
-
 ]====],
 
 BladeParry=[====[
@@ -27912,7 +27924,7 @@ local function connectionAlive(connection)
     return not ok or value~=false
 end
 local M=env.__ALLEN_DALGONA_MANAGER
-if M and not M.Destroyed and not M.ConnectionCompat then
+if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
     M.Destroyed=true
     pcall(M.DropContext,M)
     if M.Connection then pcall(function()M.Connection:Disconnect()end)end
@@ -27924,7 +27936,7 @@ if M and not M.Destroyed and not M.ConnectionCompat then
     env.__ALLEN_DALGONA_MANAGER=nil;M=nil
 end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -28065,15 +28077,25 @@ if not M or M.Destroyed then
         end
     end
     local elapsed=0
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         elapsed+=dt;if elapsed<.05 then return end;elapsed=0
         local ok,err=pcall(M.Step,M)
         if not ok then
-            for _,c in pairs(M.Controllers) do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120) end
-            M:DropContext();warn("[Allen Dalgona] "..tostring(err))
+            for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120)end
+            M:DropContext();M:SyncEngine();warn("[Allen Dalgona] "..tostring(err))
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=enabled("auto")or enabled("lighter")or enabled("anticrack")
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            elapsed=0
+            if self.Context or self.LighterSet then self:DropContext()end
+        elseif not self.Connection then
+            elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_DALGONA_"..mode
         if self.Controllers[mode] then
@@ -28083,12 +28105,22 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Requests=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if not self.Enabled then
                 if mode=="anticrack" then releaseGuard(M.Context) end
                 if mode=="lighter" then releaseLighter(M.Context) end
                 self.Status="Off"
-            else self.Status="Waiting for Dalgona";M.NextScan=0;M:Step() end
+            else self.Status="Waiting for Dalgona";M.NextScan=0 end
+            M:SyncEngine()
+            if self.Enabled then
+                local ok,err=pcall(M.Step,M)
+                if not ok then
+                    self.Enabled=false;self.Status="Stopped: "..tostring(err):sub(1,120)
+                    M:DropContext();M:SyncEngine();error(err,0)
+                end
+            end
         end
         function c:GetSnapshot() return {Enabled=self.Enabled,Status=self.Status,Requests=self.Requests} end
         function c:Destroy()
@@ -28097,7 +28129,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers) then
-                M:DropContext();M.Destroyed=true;M.Connection:Disconnect()
+                M:DropContext();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_DALGONA_MANAGER==M then env.__ALLEN_DALGONA_MANAGER=nil end
             end
         end
@@ -28126,7 +28158,7 @@ local function connectionAlive(connection)
     return not ok or value~=false
 end
 local M=env.__ALLEN_DALGONA_MANAGER
-if M and not M.Destroyed and not M.ConnectionCompat then
+if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
     M.Destroyed=true
     pcall(M.DropContext,M)
     if M.Connection then pcall(function()M.Connection:Disconnect()end)end
@@ -28138,7 +28170,7 @@ if M and not M.Destroyed and not M.ConnectionCompat then
     env.__ALLEN_DALGONA_MANAGER=nil;M=nil
 end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -28279,15 +28311,25 @@ if not M or M.Destroyed then
         end
     end
     local elapsed=0
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         elapsed+=dt;if elapsed<.05 then return end;elapsed=0
         local ok,err=pcall(M.Step,M)
         if not ok then
-            for _,c in pairs(M.Controllers) do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120) end
-            M:DropContext();warn("[Allen Dalgona] "..tostring(err))
+            for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120)end
+            M:DropContext();M:SyncEngine();warn("[Allen Dalgona] "..tostring(err))
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=enabled("auto")or enabled("lighter")or enabled("anticrack")
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            elapsed=0
+            if self.Context or self.LighterSet then self:DropContext()end
+        elseif not self.Connection then
+            elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_DALGONA_"..mode
         if self.Controllers[mode] then
@@ -28297,12 +28339,22 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Requests=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if not self.Enabled then
                 if mode=="anticrack" then releaseGuard(M.Context) end
                 if mode=="lighter" then releaseLighter(M.Context) end
                 self.Status="Off"
-            else self.Status="Waiting for Dalgona";M.NextScan=0;M:Step() end
+            else self.Status="Waiting for Dalgona";M.NextScan=0 end
+            M:SyncEngine()
+            if self.Enabled then
+                local ok,err=pcall(M.Step,M)
+                if not ok then
+                    self.Enabled=false;self.Status="Stopped: "..tostring(err):sub(1,120)
+                    M:DropContext();M:SyncEngine();error(err,0)
+                end
+            end
         end
         function c:GetSnapshot() return {Enabled=self.Enabled,Status=self.Status,Requests=self.Requests} end
         function c:Destroy()
@@ -28311,7 +28363,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers) then
-                M:DropContext();M.Destroyed=true;M.Connection:Disconnect()
+                M:DropContext();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_DALGONA_MANAGER==M then env.__ALLEN_DALGONA_MANAGER=nil end
             end
         end
@@ -28340,7 +28392,7 @@ local function connectionAlive(connection)
     return not ok or value~=false
 end
 local M=env.__ALLEN_DALGONA_MANAGER
-if M and not M.Destroyed and not M.ConnectionCompat then
+if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
     M.Destroyed=true
     pcall(M.DropContext,M)
     if M.Connection then pcall(function()M.Connection:Disconnect()end)end
@@ -28352,7 +28404,7 @@ if M and not M.Destroyed and not M.ConnectionCompat then
     env.__ALLEN_DALGONA_MANAGER=nil;M=nil
 end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -28493,15 +28545,25 @@ if not M or M.Destroyed then
         end
     end
     local elapsed=0
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         elapsed+=dt;if elapsed<.05 then return end;elapsed=0
         local ok,err=pcall(M.Step,M)
         if not ok then
-            for _,c in pairs(M.Controllers) do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120) end
-            M:DropContext();warn("[Allen Dalgona] "..tostring(err))
+            for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,120)end
+            M:DropContext();M:SyncEngine();warn("[Allen Dalgona] "..tostring(err))
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=enabled("auto")or enabled("lighter")or enabled("anticrack")
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            elapsed=0
+            if self.Context or self.LighterSet then self:DropContext()end
+        elseif not self.Connection then
+            elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_DALGONA_"..mode
         if self.Controllers[mode] then
@@ -28511,12 +28573,22 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Requests=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if not self.Enabled then
                 if mode=="anticrack" then releaseGuard(M.Context) end
                 if mode=="lighter" then releaseLighter(M.Context) end
                 self.Status="Off"
-            else self.Status="Waiting for Dalgona";M.NextScan=0;M:Step() end
+            else self.Status="Waiting for Dalgona";M.NextScan=0 end
+            M:SyncEngine()
+            if self.Enabled then
+                local ok,err=pcall(M.Step,M)
+                if not ok then
+                    self.Enabled=false;self.Status="Stopped: "..tostring(err):sub(1,120)
+                    M:DropContext();M:SyncEngine();error(err,0)
+                end
+            end
         end
         function c:GetSnapshot() return {Enabled=self.Enabled,Status=self.Status,Requests=self.Requests} end
         function c:Destroy()
@@ -28525,7 +28597,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers) then
-                M:DropContext();M.Destroyed=true;M.Connection:Disconnect()
+                M:DropContext();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_DALGONA_MANAGER==M then env.__ALLEN_DALGONA_MANAGER=nil end
             end
         end
@@ -28544,8 +28616,16 @@ local LP=game:GetService("Players").LocalPlayer
 local RunService=game:GetService("RunService")
 local env=getgenv()
 local M=env.__ALLEN_GLASS_MANAGER
+if M and not M.Destroyed and not M.StopsWhenOff then
+    local old=M
+    local list={}for _,c in pairs(old.Controllers or{})do list[#list+1]=c end
+    for _,c in ipairs(list)do if type(c.Destroy)=="function"then pcall(c.Destroy,c)end end
+    if old.Connection then pcall(function()old.Connection:Disconnect()end)end
+    if type(old.Reset)=="function"then pcall(old.Reset,old)end
+    old.Destroyed=true;env.__ALLEN_GLASS_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0}
+    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0,StopsWhenOff=true}
     env.__ALLEN_GLASS_MANAGER=M
     local function enabled(mode)local c=M.Controllers[mode];return c and c.Enabled and not c.Destroyed end
     local function character()
@@ -28723,18 +28803,28 @@ if not M or M.Destroyed then
         local ok,err=pcall(self.Step,self)
         if not ok then
             for _,c in pairs(self.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,100)end
-            self:Reset();warn("[Allen Glass Bridge] "..tostring(err))
+            self:Reset();self:SyncEngine();warn("[Allen Glass Bridge] "..tostring(err))
         end
     end
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         M.Elapsed+=dt
         if M.Elapsed>=.25 then M.Elapsed=0;M:Refresh() end
         if M.Map then
             local ok,err=pcall(M.Recover,M)
-            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end end
+            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end;M:SyncEngine()end
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=false
+        for _,c in pairs(self.Controllers)do running=running or(c.Enabled and not c.Destroyed)end
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            self.Elapsed=0;self:Reset()
+        elseif not self.Connection then
+            self.Elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_GLASS_"..mode
         local previous=self.Controllers[mode]
@@ -28742,9 +28832,12 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Recoveries=0,Teleports=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if mode=="finish" then M.Teleported=nil end
-            M:Refresh()
+            M:SyncEngine()
+            if M.Connection then M:Refresh()end
             if not self.Enabled then self.Status="Off" end
         end
         function c:GetSnapshot()
@@ -28757,7 +28850,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers)then
-                M:Reset();M.Destroyed=true;M.Connection:Disconnect()
+                M:Reset();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_GLASS_MANAGER==M then env.__ALLEN_GLASS_MANAGER=nil end
             end
         end
@@ -28765,7 +28858,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 GlassReveal=[====[
 local MODE="reveal"
@@ -28776,8 +28868,16 @@ local LP=game:GetService("Players").LocalPlayer
 local RunService=game:GetService("RunService")
 local env=getgenv()
 local M=env.__ALLEN_GLASS_MANAGER
+if M and not M.Destroyed and not M.StopsWhenOff then
+    local old=M
+    local list={}for _,c in pairs(old.Controllers or{})do list[#list+1]=c end
+    for _,c in ipairs(list)do if type(c.Destroy)=="function"then pcall(c.Destroy,c)end end
+    if old.Connection then pcall(function()old.Connection:Disconnect()end)end
+    if type(old.Reset)=="function"then pcall(old.Reset,old)end
+    old.Destroyed=true;env.__ALLEN_GLASS_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0}
+    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0,StopsWhenOff=true}
     env.__ALLEN_GLASS_MANAGER=M
     local function enabled(mode)local c=M.Controllers[mode];return c and c.Enabled and not c.Destroyed end
     local function character()
@@ -28955,18 +29055,28 @@ if not M or M.Destroyed then
         local ok,err=pcall(self.Step,self)
         if not ok then
             for _,c in pairs(self.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,100)end
-            self:Reset();warn("[Allen Glass Bridge] "..tostring(err))
+            self:Reset();self:SyncEngine();warn("[Allen Glass Bridge] "..tostring(err))
         end
     end
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         M.Elapsed+=dt
         if M.Elapsed>=.25 then M.Elapsed=0;M:Refresh() end
         if M.Map then
             local ok,err=pcall(M.Recover,M)
-            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end end
+            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end;M:SyncEngine()end
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=false
+        for _,c in pairs(self.Controllers)do running=running or(c.Enabled and not c.Destroyed)end
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            self.Elapsed=0;self:Reset()
+        elseif not self.Connection then
+            self.Elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_GLASS_"..mode
         local previous=self.Controllers[mode]
@@ -28974,9 +29084,12 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Recoveries=0,Teleports=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if mode=="finish" then M.Teleported=nil end
-            M:Refresh()
+            M:SyncEngine()
+            if M.Connection then M:Refresh()end
             if not self.Enabled then self.Status="Off" end
         end
         function c:GetSnapshot()
@@ -28989,7 +29102,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers)then
-                M:Reset();M.Destroyed=true;M.Connection:Disconnect()
+                M:Reset();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_GLASS_MANAGER==M then env.__ALLEN_GLASS_MANAGER=nil end
             end
         end
@@ -28997,7 +29110,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 GlassAntiFall=[====[
 local MODE="antifall"
@@ -29008,8 +29120,16 @@ local LP=game:GetService("Players").LocalPlayer
 local RunService=game:GetService("RunService")
 local env=getgenv()
 local M=env.__ALLEN_GLASS_MANAGER
+if M and not M.Destroyed and not M.StopsWhenOff then
+    local old=M
+    local list={}for _,c in pairs(old.Controllers or{})do list[#list+1]=c end
+    for _,c in ipairs(list)do if type(c.Destroy)=="function"then pcall(c.Destroy,c)end end
+    if old.Connection then pcall(function()old.Connection:Disconnect()end)end
+    if type(old.Reset)=="function"then pcall(old.Reset,old)end
+    old.Destroyed=true;env.__ALLEN_GLASS_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0}
+    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0,StopsWhenOff=true}
     env.__ALLEN_GLASS_MANAGER=M
     local function enabled(mode)local c=M.Controllers[mode];return c and c.Enabled and not c.Destroyed end
     local function character()
@@ -29187,18 +29307,28 @@ if not M or M.Destroyed then
         local ok,err=pcall(self.Step,self)
         if not ok then
             for _,c in pairs(self.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,100)end
-            self:Reset();warn("[Allen Glass Bridge] "..tostring(err))
+            self:Reset();self:SyncEngine();warn("[Allen Glass Bridge] "..tostring(err))
         end
     end
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         M.Elapsed+=dt
         if M.Elapsed>=.25 then M.Elapsed=0;M:Refresh() end
         if M.Map then
             local ok,err=pcall(M.Recover,M)
-            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end end
+            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end;M:SyncEngine()end
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=false
+        for _,c in pairs(self.Controllers)do running=running or(c.Enabled and not c.Destroyed)end
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            self.Elapsed=0;self:Reset()
+        elseif not self.Connection then
+            self.Elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_GLASS_"..mode
         local previous=self.Controllers[mode]
@@ -29206,9 +29336,12 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Recoveries=0,Teleports=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if mode=="finish" then M.Teleported=nil end
-            M:Refresh()
+            M:SyncEngine()
+            if M.Connection then M:Refresh()end
             if not self.Enabled then self.Status="Off" end
         end
         function c:GetSnapshot()
@@ -29221,7 +29354,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers)then
-                M:Reset();M.Destroyed=true;M.Connection:Disconnect()
+                M:Reset();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_GLASS_MANAGER==M then env.__ALLEN_GLASS_MANAGER=nil end
             end
         end
@@ -29229,7 +29362,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 GlassWalkFake=[====[
 local MODE="walkfake"
@@ -29240,8 +29372,16 @@ local LP=game:GetService("Players").LocalPlayer
 local RunService=game:GetService("RunService")
 local env=getgenv()
 local M=env.__ALLEN_GLASS_MANAGER
+if M and not M.Destroyed and not M.StopsWhenOff then
+    local old=M
+    local list={}for _,c in pairs(old.Controllers or{})do list[#list+1]=c end
+    for _,c in ipairs(list)do if type(c.Destroy)=="function"then pcall(c.Destroy,c)end end
+    if old.Connection then pcall(function()old.Connection:Disconnect()end)end
+    if type(old.Reset)=="function"then pcall(old.Reset,old)end
+    old.Destroyed=true;env.__ALLEN_GLASS_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0}
+    M={Controllers={},Records={},Rows={},Map=nil,Holder=nil,Folder=nil,Destroyed=false,Elapsed=0,StopsWhenOff=true}
     env.__ALLEN_GLASS_MANAGER=M
     local function enabled(mode)local c=M.Controllers[mode];return c and c.Enabled and not c.Destroyed end
     local function character()
@@ -29419,18 +29559,28 @@ if not M or M.Destroyed then
         local ok,err=pcall(self.Step,self)
         if not ok then
             for _,c in pairs(self.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,100)end
-            self:Reset();warn("[Allen Glass Bridge] "..tostring(err))
+            self:Reset();self:SyncEngine();warn("[Allen Glass Bridge] "..tostring(err))
         end
     end
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    local function onFrame(dt)
         if M.Destroyed then return end
         M.Elapsed+=dt
         if M.Elapsed>=.25 then M.Elapsed=0;M:Refresh() end
         if M.Map then
             local ok,err=pcall(M.Recover,M)
-            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end end
+            if not ok then local c=M.Controllers.antifall;if c then c.Enabled=false;c.Status="Recovery stopped: "..tostring(err):sub(1,90)end;M:SyncEngine()end
         end
-    end)
+    end
+    function M:SyncEngine()
+        local running=false
+        for _,c in pairs(self.Controllers)do running=running or(c.Enabled and not c.Destroyed)end
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            self.Elapsed=0;self:Reset()
+        elseif not self.Connection then
+            self.Elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_GLASS_"..mode
         local previous=self.Controllers[mode]
@@ -29438,9 +29588,12 @@ if not M or M.Destroyed then
         local c={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Recoveries=0,Teleports=0}
         function c:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if mode=="finish" then M.Teleported=nil end
-            M:Refresh()
+            M:SyncEngine()
+            if M.Connection then M:Refresh()end
             if not self.Enabled then self.Status="Off" end
         end
         function c:GetSnapshot()
@@ -29453,7 +29606,7 @@ if not M or M.Destroyed then
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
             if not next(M.Controllers)then
-                M:Reset();M.Destroyed=true;M.Connection:Disconnect()
+                M:Reset();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end
                 if env.__ALLEN_GLASS_MANAGER==M then env.__ALLEN_GLASS_MANAGER=nil end
             end
         end
@@ -29461,11 +29614,10 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 HNS=[====[
 return function(MODE)
--- Allen Scripts Hub Hide & Seek suite. MODE is supplied by the hub build.
+-- Allen Scripts Hide & Seek suite. MODE is supplied by the hub build.
 -- Scoped map index, native movement/actions, reversible local modifications.
 assert(game.GameId==7008097940,"Open Ink Game to use Hide & Seek")
 local Players=game:GetService("Players")
@@ -29494,8 +29646,16 @@ return Policy
 
 end)()
 local M=env.__ALLEN_HNS_MANAGER
+if M and not M.Destroyed and not M.StopsWhenOff then
+    local old=M
+    local list={}for _,c in pairs(old.Controllers or{})do list[#list+1]=c end
+    for _,c in ipairs(list)do if type(c.Destroy)=="function"then pcall(c.Destroy,c)end end
+    if old.Connection then pcall(function()old.Connection:Disconnect()end)end
+    if type(old.Reset)=="function"then pcall(old.Reset,old)end
+    old.Destroyed=true;env.__ALLEN_HNS_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Generation=0,Connections={},Animators={},Targets={},Doors={},Exits={},Keys={},Stairs={},Spikes={},
+    M={Controllers={},StopsWhenOff=true,Generation=0,Connections={},Animators={},Targets={},Doors={},Exits={},Keys={},Stairs={},Spikes={},
         Originals={},Covers={},Elapsed=0,RouteClock=0,Threats={},LastDodge=0,NextPeers=0}
     env.__ALLEN_HNS_MANAGER=M
     local colors={Blue=Color3.fromRGB(65,155,255),Red=Color3.fromRGB(255,65,75),Green=Color3.fromRGB(70,235,135),
@@ -29996,7 +30156,7 @@ if not M or M.Destroyed then
         end
     end
     local renderName="AllenHNS_"..game:GetService("HttpService"):GenerateGUID(false)
-    RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+2,function()
+    local function renderStep()
         if M.Destroyed then return end
         if (not M.Map or not active()) and not enabled("dodge")then return end
         local c,h,r=live(LP);if not r then return end
@@ -30016,20 +30176,39 @@ if not M or M.Destroyed then
             M.Motion=nil
         end
         if M.Moving then h:Move(Vector3.zero,false);M.Moving=false end
-    end)
-    M.Connection=RunService.Heartbeat:Connect(function(dt)
+    end
+    local function onFrame(dt)
         if M.Destroyed then return end
         M.Elapsed+=dt;if M.Elapsed<.1 then return end;M.Elapsed=0
         local ok,err=pcall(M.Step,M)
-        if not ok then for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,110)end;M:Reset();warn("[Allen HNS] "..tostring(err))end
-    end)
+        if not ok then for _,c in pairs(M.Controllers)do c.Enabled=false;c.Status="Stopped: "..tostring(err):sub(1,110)end;M:Reset();M:SyncEngine();warn("[Allen HNS] "..tostring(err))end
+    end
+    function M:SyncEngine()
+        local running=false
+        for _,c in pairs(self.Controllers)do running=running or(c.Enabled and not c.Destroyed)end
+        local motion=enabled("collect")or enabled("follow")or enabled("teleport")or enabled("dodge")
+        if motion and not self.RenderBound then
+            RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+2,renderStep);self.RenderBound=true
+        elseif not motion and self.RenderBound then
+            RunService:UnbindFromRenderStep(renderName);self.RenderBound=false
+            if self.Moving then local _,h=live(LP);if h then h:Move(Vector3.zero,false)end;self.Moving=false end
+        end
+        if not running then
+            if self.Connection then self.Connection:Disconnect();self.Connection=nil end
+            self.Elapsed=0;self:Reset()
+        elseif not self.Connection then
+            self.Elapsed=0;self.Connection=RunService.Heartbeat:Connect(onFrame)
+        end
+    end
     function M:Create(mode)
         local key="__ALLEN_HNS_"..mode
         local previous=self.Controllers[mode];if previous then previous:SetEnabled(false);previous.Destroyed=true end
         local s={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Marks={},Actions=0}
         function s:SetEnabled(value)
             if self.Destroyed then return end
-            self.Enabled=value==true
+            value=value==true
+            if self.Enabled==value then return end
+            self.Enabled=value
             if mode=="collect"then
                 if not self.Enabled then finishCollection()else M.KeyVisited=nil end
             end
@@ -30039,8 +30218,10 @@ if not M or M.Destroyed then
                 if M.Motion and M.Motion.Owner==mode then M.Motion=nil end
                 if mode=="dodge"then M.EvadeUntil=nil;restoreEquipment()end
             end
-            local ok,err=pcall(M.Step,M)
-            if not ok then self.Enabled=false;M:Reset();self.Status="Stopped: "..tostring(err):sub(1,110);error(err,0)end
+            M:SyncEngine()
+            local ok,err=true,nil
+            if M.Connection then ok,err=pcall(M.Step,M)end
+            if not ok then self.Enabled=false;M:Reset();M:SyncEngine();self.Status="Stopped: "..tostring(err):sub(1,110);error(err,0)end
             if not self.Enabled then self.Status="Off"end
         end
         function s:GetSnapshot()return {Enabled=self.Enabled,Status=self.Status,Actions=self.Actions}end
@@ -30049,7 +30230,7 @@ if not M or M.Destroyed then
             self:SetEnabled(false);self.Destroyed=true
             if M.Controllers[mode]==self then M.Controllers[mode]=nil end
             if env[key]==self then env[key]=nil end
-            if not next(M.Controllers)then M:Reset();M.Destroyed=true;M.Connection:Disconnect();RunService:UnbindFromRenderStep(renderName)
+            if not next(M.Controllers)then M:Reset();M.Destroyed=true;if M.Connection then M.Connection:Disconnect();M.Connection=nil end;RunService:UnbindFromRenderStep(renderName);M.RenderBound=false
                 if env.__ALLEN_HNS_MANAGER==M then env.__ALLEN_HNS_MANAGER=nil end
             end
         end
@@ -30059,7 +30240,6 @@ end
 return M:Create(MODE)
 
 end
-
 ]====],
 }
 -- Allen Scripts Hub general hub. Feature sources are bundled by the build script.

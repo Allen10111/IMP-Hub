@@ -155,15 +155,26 @@ local function step()
         State.Status=State.Light=="green" and "Green light · manual movement" or "Waiting for light signal · manual movement"
     end
 end
+local startActiveWork
+local function stopActiveWork()
+    RunService:UnbindFromRenderStep(renderName)
+    if imageConnection then imageConnection:Disconnect();imageConnection=nil end
+    if characterConnection then characterConnection:Disconnect();characterConnection=nil end
+    for _,c in ipairs(State.Connections)do c:Disconnect()end
+    table.clear(State.Connections);checkElapsed=0
+end
 function State:SetEnabled(value)
     if self.Destroyed then return end
     value=value==true
     if self.Enabled==value then return end
     if value then
         self.Enabled=true;self.Light="unknown";self.Source="None";self.Status="Waiting for light signal"
-        image=nil;bindImage()
+        image=nil
+        local ok,err=pcall(startActiveWork)
+        if not ok then self:SetEnabled(false);error(err,0)end
+        bindImage()
     else
-        self.Enabled=false;release()
+        self.Enabled=false;stopActiveWork();release()
         if imageConnection then imageConnection:Disconnect();imageConnection=nil end
         image=nil;self.Light="unknown";self.Status="Off"
     end
@@ -180,6 +191,7 @@ function State:Destroy()
     table.clear(self.Connections)
     if env.__ALLEN_INK_RLGL==self then env.__ALLEN_INK_RLGL=nil end
 end
+startActiveWork=function()
 local remotes=RS:FindFirstChild("Remotes")
 local effect=remotes and remotes:FindFirstChild("Effects")
 assert(effect and effect:IsA("RemoteEvent"),"Native traffic-light event is unavailable")
@@ -220,6 +232,7 @@ RunService:BindToRenderStep(renderName,Enum.RenderPriority.Input.Value+1,functio
     end)
     if not ok then State:SetEnabled(false);State.Status="Stopped: "..tostring(err):sub(1,120);warn("[Ink RLGL] "..tostring(err)) end
 end)
+end
 env.__ALLEN_INK_RLGL=State
 return State
 
