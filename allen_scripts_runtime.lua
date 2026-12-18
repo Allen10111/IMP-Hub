@@ -71,7 +71,6 @@ do
         ["Hajime Rising"]="flame"}
     local function group(feature)
         if feature.Id:find("^hns_")then return "Hide & Seek" end
-        if feature.Id=="inkrope" or feature.Id:find("^rope_")then return "Jump Rope" end
         if feature.Id=="inktug"then return "Tug of War" end
         if feature.Id=="inkqte"then return "Combat" end
         if feature.Id=="inkrlgl" or feature.Id=="inkinjuries" then return "Red Light" end
