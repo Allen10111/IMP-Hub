@@ -22,13 +22,6 @@ if MODE == "combat" or MODE == "dodge" or MODE == "dodgeitem" then
     assert(controller, "Join a Sky Fighters combat round to use this feature")
     States = require(controller)
 end
-local Event, Data
-if MODE == "bloodmoon" or MODE == "candy" then
-    local config = RS.Config:FindFirstChild("HalloweenEvent")
-    assert(config, "Halloween trackers are unavailable in this Sky Fighters place")
-    Event = require(config)
-    if MODE == "candy" then Data = require(RS.Modules.Data.DataManager).client end
-end
 local key = "__ALLEN_MATCH_" .. MODE
 if env[key] then env[key]:Destroy() end
 local S = {HubOnly = true, Enabled = false, Destroyed = false, Status = "Off", Actions = 0, Generation = 0, QTEEnabled = true, ItemDodgeEnabled = true, Config = config}
@@ -1373,19 +1366,7 @@ local function rewardStep()
 end
 
 local function trackerStep()
-    if MODE == "bloodmoon" then
-        local window = Event.BloodMoonWindow(os.time())
-        if window then status("Blood Moon active · " .. math.max(0, window.End - os.time()) .. "s left")
-        else
-            local nextStart = math.huge
-            for _, w in ipairs(Event.BloodMoon.Windows) do if w.Start > os.time() then nextStart = math.min(nextStart, w.Start) end end
-            status(nextStart < math.huge and ("Next Blood Moon in " .. math.floor((nextStart - os.time()) / 60) .. " min") or "No upcoming Blood Moon window")
-        end
-    elseif MODE == "candy" then
-        local amount = tonumber(Data:GetValue({"EventsData", Event.EventKey, "Candy"})) or 0
-        if S.StartCandy == nil then S.StartCandy = amount end
-        status("Candy · " .. amount .. " · change " .. (amount - S.StartCandy) .. " this session")
-    elseif MODE == "cooldown" then
+    if MODE == "cooldown" then
         if not dashHandler then dashHandler = nativeDash() end
         if not dashHandler then status("Dash cooldown interface unavailable"); return end
         local values = debug.getupvalues(dashHandler)

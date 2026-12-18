@@ -44,18 +44,21 @@ local function partFor(c)
  if config.TargetPart=="Chest"then return c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")end
  return c:FindFirstChild("HumanoidRootPart")
 end
-local function valid(player,camera)
+local function valid(player,camera,locked)
  if player==LP or player.Parent~=Players then return end
  if config.TeamCheck and LP.Team and player.Team==LP.Team and not LP.Neutral and not player.Neutral then return end
  local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local part=c and partFor(c)
  if not(c and c.Parent and h and h.Health>0 and part and part:IsA("BasePart"))or c:FindFirstChildOfClass("ForceField")then return end
  local mine=LP.Character local own=mine and mine:FindFirstChild("HumanoidRootPart")
  if not own or(own.Position-part.Position).Magnitude>config.Range then return end
- local point,onScreen=camera:WorldToViewportPoint(part.Position)
- if not onScreen or point.Z<=0 then return end
- local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
- local score=dx*dx+dy*dy
- if score>config.FOV*config.FOV then return end
+ local score=0
+ if not locked then
+  local point,onScreen=camera:WorldToViewportPoint(part.Position)
+  if not onScreen or point.Z<=0 then return end
+  local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
+  score=dx*dx+dy*dy
+  if score>config.FOV*config.FOV then return end
+ end
  if config.WallCheck then
   local params=RaycastParams.new()params.FilterType=Enum.RaycastFilterType.Exclude
   params.FilterDescendantsInstances={mine,c}params.RespectCanCollide=true
@@ -64,24 +67,31 @@ local function valid(player,camera)
  return part,score
 end
 local function clearTarget(reason)target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
+local function pauseTarget(reason)
+ S.Target=target and target.Name or nil;S.Status=reason
+ local c=target and target.Parent==Players and target.Character
+ local h=c and c:FindFirstChildOfClass("Humanoid")
+ if c and c.Parent and h and h.Health>0 then showHighlight(c)else hideHighlight()end
+end
 function S:Step(dt)
  if not self.Enabled or self.Destroyed then return end self.Checks+=1
- if UIS:GetFocusedTextBox()then clearTarget("Paused while typing");return end
+ if UIS:GetFocusedTextBox()then pauseTarget("Paused while typing");return end
  if config.BindMode~="Always"and E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE~=true then clearTarget(config.BindMode=="Hold"and"Hold aimlock key"or"Press aimlock key");return end
  local camera=workspace.CurrentCamera
- if not camera then clearTarget("Waiting for camera");return end
+ if not camera then pauseTarget("Waiting for camera");return end
  local ownHumanoid=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
- if not ownHumanoid or ownHumanoid.Health<=0 then clearTarget("Waiting for character");return end
- local part=target and valid(target,camera)
- if not part then
-  target=nil local best
+ if not ownHumanoid or ownHumanoid.Health<=0 then pauseTarget("Waiting for character");return end
+ local part=target and valid(target,camera,true)
+ if target and not part then pauseTarget("Keeping lock · waiting for locked player");return end
+ if not target then
+  local best
   for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera)
    if p and(not best or score<best)then target,part,best=player,p,score end
   end
  end
- if not part then clearTarget("Waiting for visible targets");return end
+ if not part then pauseTarget("Waiting for visible targets");return end
  local position=camera.CFrame.Position
- if(part.Position-position).Magnitude<.01 then clearTarget("Target too close to camera");return end
+ if(part.Position-position).Magnitude<.01 then pauseTarget("Target too close to camera");return end
  local desired=CFrame.lookAt(position,part.Position)
  local alpha=config.Smoothing<=0 and 1 or 1-math.exp(-math.clamp(dt or 1/60,0,.1)*(120-config.Smoothing*1.1))
  camera.CFrame=camera.CFrame:Lerp(desired,alpha)
@@ -95,10 +105,11 @@ function S:SetOption(name,value)
  elseif choices[name]then if not choices[name][value]then return false,"Unknown option"end config[name]=value
  elseif booleans[name]~=nil then if type(value)~="boolean"then return false,"Expected a boolean"end config[name]=value
  else return false,"Unknown Aimlock setting"end
- clearTarget(self.Enabled and"Waiting for aimlock key"or"Off");return true
+ if self.Enabled then pauseTarget(target and"Keeping current player locked"or"Waiting for visible targets")else clearTarget("Off")end;return true
 end
 function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if not value then clearTarget("Waiting for aimlock key")end end
 function S:SetEnabled(value)
+ if value==true and self.Enabled and not self.Destroyed then return end
  Run:UnbindFromRenderStep(bindName)
  self.Enabled=value==true and not self.Destroyed and UIS.KeyboardEnabled and UIS.MouseEnabled
  if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");return end

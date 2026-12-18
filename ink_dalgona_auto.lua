@@ -9,9 +9,26 @@ local env=getgenv()
 local Players=game:GetService("Players")
 local LP=Players.LocalPlayer
 local RunService=game:GetService("RunService")
+local function connectionAlive(connection)
+    if not connection then return false end
+    local ok,value=pcall(function()return connection.Connected end)
+    -- Executor descriptors may omit Connected; the native cookie is validated below.
+    return not ok or value~=false
+end
 local M=env.__ALLEN_DALGONA_MANAGER
+if M and not M.Destroyed and not M.ConnectionCompat then
+    M.Destroyed=true
+    pcall(M.DropContext,M)
+    if M.Connection then pcall(function()M.Connection:Disconnect()end)end
+    for mode,c in pairs(M.Controllers or {})do
+        c.Enabled=false;c.Destroyed=true
+        local key="__ALLEN_DALGONA_"..mode
+        if env[key]==c then env[key]=nil end
+    end
+    env.__ALLEN_DALGONA_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -34,7 +51,7 @@ if not M or M.Destroyed then
         debug.setupvalue(context.Function,index,value)
     end
     local function valid(context)
-        return context and context.Connection.Connected~=false and context.Cookie.Parent and context.Outline.Parent
+        return context and connectionAlive(context.Connection) and context.Cookie.Parent and context.Outline.Parent
             and context.Character==LP.Character
     end
     local function releaseGuard(context)
@@ -80,8 +97,8 @@ if not M or M.Destroyed then
     end
     local function scan()
         for _,connection in ipairs(getconnections(RunService.RenderStepped)) do
-            local f=connection.Function
-            if type(f)=="function" and connection.Connected~=false then
+            local readable,f=pcall(function()return connection.Function end)
+            if readable and type(f)=="function" and connectionAlive(connection) then
                 local ok,source=pcall(debug.info,f,"s")
                 if ok and tostring(source):find("DalgonaClient",1,true) then
                     local success,u=pcall(debug.getupvalues,f)

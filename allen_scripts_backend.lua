@@ -23607,202 +23607,6 @@ env.__ALLEN_HNS_dodge=S
 return S
 
 ]====],
-HalloweenShoot=[====[
-assert(game.PlaceId == 105920136178200, "Open the Ink Game Halloween event")
-local env = getgenv()
-local key = "__ALLEN_HALLOWEEN_SHOOT"
-if env[key] then env[key]:Destroy() end
-
-local player = game:GetService("Players").LocalPlayer
-local rs = game:GetService("ReplicatedStorage")
-local tags = game:GetService("CollectionService")
-local gun = require(rs.Modules.GunFunctions)
-local gunClient = require(rs.Modules.GunSystemClient)
-local combat = require(rs.Modules.Halloween2026Combat)
-local attr = combat.Attr
-local state = {HubOnly = true, Enabled = false, Status = "Off"}
-local connection
-local nextStep, nextReload, nextPickup = 0, 0, 0
-
-local ammoTrip
-local attemptedPrompts = setmetatable({}, {__mode = "k"})
-
-local function tripActive(trip)
-    local humanoid = trip.Character:FindFirstChildOfClass("Humanoid")
-    return ammoTrip == trip and state.Enabled and player.Character == trip.Character
-        and trip.Root.Parent == trip.Character and humanoid and humanoid.Health > 0
-        and trip.Character:GetAttribute(attr.Team) ~= combat.Team.Infected
-end
-
-local function stopAmmoTrip(trip)
-    if ammoTrip ~= trip then return end
-    ammoTrip = nil
-    if trip.SprintInfo and trip.SprintInfo.Parent then
-        local input = game:GetService("UserInputService")
-        local shiftHeld = input:IsKeyDown(Enum.KeyCode.LeftShift) or input:IsKeyDown(Enum.KeyCode.RightShift)
-        trip.SprintInfo:Fire({RunningEnabled = true, State = shiftHeld})
-    end
-    local humanoid = trip.Character:FindFirstChildOfClass("Humanoid")
-    if player.Character == trip.Character and humanoid and trip.Root.Parent then
-        humanoid:MoveTo(trip.Root.Position)
-    end
-end
-
-local function walkTo(trip, destination, radius)
-    if not tripActive(trip) then return false end
-    local humanoid = trip.Character:FindFirstChildOfClass("Humanoid")
-    local path = game:GetService("PathfindingService"):CreatePath()
-    path:ComputeAsync(trip.Root.Position, destination)
-    if not tripActive(trip) or path.Status ~= Enum.PathStatus.Success then return false end
-    local deadline = os.clock() + 35
-    for _, waypoint in ipairs(path:GetWaypoints()) do
-        if not tripActive(trip) or os.clock() > deadline then return false end
-        if (trip.Root.Position - destination).Magnitude <= radius then return true end
-        if waypoint.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
-        humanoid:MoveTo(waypoint.Position)
-        local expires = os.clock() + 4
-        repeat
-            task.wait(0.1)
-            if not tripActive(trip) then return false end
-        until (trip.Root.Position - waypoint.Position).Magnitude < 3 or os.clock() >= expires
-        if (trip.Root.Position - waypoint.Position).Magnitude >= 3 then return false end
-    end
-    return (trip.Root.Position - destination).Magnitude <= radius
-end
-
-local function collectAmmo(root, now)
-    if ammoTrip or now < nextPickup or type(fireproximityprompt) ~= "function" then return end
-    nextPickup = now + 2
-    local nearest, nearestPoint, distance = nil, nil, math.huge
-    for _, prompt in ipairs(tags:GetTagged(attr.AmmoPromptTag)) do
-        if prompt:IsA("ProximityPrompt") and prompt.Enabled and prompt:IsDescendantOf(workspace)
-            and now - (attemptedPrompts[prompt] or -math.huge) >= 5 then
-            local parent = prompt.Parent
-            local point = parent:IsA("Attachment") and parent.WorldPosition
-                or parent:IsA("BasePart") and parent.Position
-                or parent:IsA("Model") and parent:GetPivot().Position
-            if point then
-                local d = (point - root.Position).Magnitude
-                if d < distance then nearest, nearestPoint, distance = prompt, point, d end
-            end
-        end
-    end
-    if not nearest then return end
-    attemptedPrompts[nearest] = now
-    local trip = {Root = root, Character = player.Character, Origin = root.Position}
-    local main = trip.Character:FindFirstChild("Main")
-    local info = main and main:FindFirstChild("Info")
-    if info and info:IsA("BindableEvent") then
-        trip.SprintInfo = info
-        info:Fire({RunningEnabled = true, State = true})
-    end
-    ammoTrip = trip
-    task.spawn(function()
-        local ok, err = pcall(function()
-            local range = math.min(nearest.MaxActivationDistance, 10)
-            local arrived = walkTo(trip, nearestPoint, math.max(2, range - 1))
-            if arrived and tripActive(trip) and nearest.Parent and nearest.Enabled
-                and (root.Position - nearestPoint).Magnitude <= range then
-                fireproximityprompt(nearest)
-                task.wait(0.3)
-            end
-        end)
-        if tripActive(trip) then
-            local returned, returnError = pcall(walkTo, trip, trip.Origin, 3)
-            if not returned then warn("[Halloween ammo return] " .. tostring(returnError)) end
-        end
-        stopAmmoTrip(trip)
-        if not ok then warn("[Halloween ammo] " .. tostring(err)) end
-    end)
-end
-
-local function step(now)
-    local character = player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if not root or not humanoid or humanoid.Health <= 0 then return end
-    if character:GetAttribute(attr.Team) == combat.Team.Infected then
-        state.Status = "Waiting for survivor team"
-        return
-    end
-    local tool = character:FindFirstChildOfClass("Tool")
-    if not tool or not combat.IsActiveEventTool(tool) or not character:GetAttribute("HoldingWeapon") then
-        state.Status = "Equip an event gun"
-        return
-    end
-    local info = tool:FindFirstChild("InfoClient")
-    local bullets = info and info:FindFirstChild("Bullets")
-    local remaining = tool:GetAttribute(attr.Ammo)
-    if type(remaining) == "number" and remaining <= 0 then
-        collectAmmo(root, now)
-        state.Status = ammoTrip and "Out of ammo · collecting / returning" or "Out of ammo · waiting for a station"
-        return
-    end
-    if bullets and bullets.Value <= 0 then
-        if now >= nextReload then
-            nextReload = now + 1
-            gunClient.Reload(character)
-        end
-        state.Status = "Reloading / waiting for ammo"
-        return
-    end
-    if character:FindFirstChild("CurrentlyReloading") or character:FindFirstChild("CD " .. tool.Name) then return end
-    local live = workspace:FindFirstChild("Live")
-    if not live then return end
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {character}
-    local aim, best = nil, math.huge
-    for _, model in ipairs(live:GetChildren()) do
-        if model:IsA("Model") and model ~= character and (model.Name:match("^_InfectedZombie%d+$") or model:GetAttribute(attr.Team) == combat.Team.Infected) then
-            local hp = model:FindFirstChildOfClass("Humanoid")
-            local target = model:FindFirstChild("Head") or model:FindFirstChild("HumanoidRootPart")
-            if hp and hp.Health > 0 and target and target:IsA("BasePart") then
-                local offset = target.Position - root.Position
-                if offset.Magnitude < best then
-                    local hit = workspace:Raycast(root.Position, offset, params)
-                    if not hit or hit.Instance:IsDescendantOf(model) then
-                        aim, best = target.Position, offset.Magnitude
-                    end
-                end
-            end
-        end
-    end
-    state.Status = aim and "Firing at zombies" or (ammoTrip and "Collecting ammo / returning" or "Waiting for a clear shot")
-    if aim then gun.FiredGun(character, aim, {CustomFireFrom = true}) end
-end
-
-function state:SetEnabled(enabled)
-    if connection then connection:Disconnect(); connection = nil end
-    self.Enabled = enabled == true and not self.Destroyed
-    self.Status = self.Enabled and "Searching for zombies" or "Off"
-    if not self.Enabled then
-        if ammoTrip then stopAmmoTrip(ammoTrip) end
-        return
-    end
-    connection = game:GetService("RunService").Heartbeat:Connect(function()
-        local now = os.clock()
-        if now < nextStep then return end
-        nextStep = now + 0.08
-        local ok, err = pcall(step, now)
-        if not ok then
-            self:SetEnabled(false)
-            self.Status = "Stopped: " .. tostring(err)
-            warn(self.Status)
-        end
-    end)
-end
-
-function state:Destroy()
-    self:SetEnabled(false)
-    self.Destroyed = true
-    if env[key] == self then env[key] = nil end
-end
-
-env[key] = state
-return state
-
-]====],
 InkAimlock=[====[
 -- Ink Game camera aimlock. No shooting or server damage changes.
 assert(game.GameId==7008097940,"Open Ink Game")
@@ -23850,18 +23654,21 @@ local function partFor(c)
  if config.TargetPart=="Chest"then return c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")end
  return c:FindFirstChild("HumanoidRootPart")
 end
-local function valid(player,camera)
+local function valid(player,camera,locked)
  if player==LP or player.Parent~=Players then return end
  if config.TeamCheck and LP.Team and player.Team==LP.Team and not LP.Neutral and not player.Neutral then return end
  local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local part=c and partFor(c)
  if not(c and c.Parent and h and h.Health>0 and part and part:IsA("BasePart"))or c:FindFirstChildOfClass("ForceField")then return end
  local mine=LP.Character local own=mine and mine:FindFirstChild("HumanoidRootPart")
  if not own or(own.Position-part.Position).Magnitude>config.Range then return end
- local point,onScreen=camera:WorldToViewportPoint(part.Position)
- if not onScreen or point.Z<=0 then return end
- local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
- local score=dx*dx+dy*dy
- if score>config.FOV*config.FOV then return end
+ local score=0
+ if not locked then
+  local point,onScreen=camera:WorldToViewportPoint(part.Position)
+  if not onScreen or point.Z<=0 then return end
+  local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
+  score=dx*dx+dy*dy
+  if score>config.FOV*config.FOV then return end
+ end
  if config.WallCheck then
   local params=RaycastParams.new()params.FilterType=Enum.RaycastFilterType.Exclude
   params.FilterDescendantsInstances={mine,c}params.RespectCanCollide=true
@@ -23870,24 +23677,31 @@ local function valid(player,camera)
  return part,score
 end
 local function clearTarget(reason)target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
+local function pauseTarget(reason)
+ S.Target=target and target.Name or nil;S.Status=reason
+ local c=target and target.Parent==Players and target.Character
+ local h=c and c:FindFirstChildOfClass("Humanoid")
+ if c and c.Parent and h and h.Health>0 then showHighlight(c)else hideHighlight()end
+end
 function S:Step(dt)
  if not self.Enabled or self.Destroyed then return end self.Checks+=1
- if UIS:GetFocusedTextBox()then clearTarget("Paused while typing");return end
+ if UIS:GetFocusedTextBox()then pauseTarget("Paused while typing");return end
  if config.BindMode~="Always"and E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE~=true then clearTarget(config.BindMode=="Hold"and"Hold aimlock key"or"Press aimlock key");return end
  local camera=workspace.CurrentCamera
- if not camera then clearTarget("Waiting for camera");return end
+ if not camera then pauseTarget("Waiting for camera");return end
  local ownHumanoid=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
- if not ownHumanoid or ownHumanoid.Health<=0 then clearTarget("Waiting for character");return end
- local part=target and valid(target,camera)
- if not part then
-  target=nil local best
+ if not ownHumanoid or ownHumanoid.Health<=0 then pauseTarget("Waiting for character");return end
+ local part=target and valid(target,camera,true)
+ if target and not part then pauseTarget("Keeping lock · waiting for locked player");return end
+ if not target then
+  local best
   for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera)
    if p and(not best or score<best)then target,part,best=player,p,score end
   end
  end
- if not part then clearTarget("Waiting for visible targets");return end
+ if not part then pauseTarget("Waiting for visible targets");return end
  local position=camera.CFrame.Position
- if(part.Position-position).Magnitude<.01 then clearTarget("Target too close to camera");return end
+ if(part.Position-position).Magnitude<.01 then pauseTarget("Target too close to camera");return end
  local desired=CFrame.lookAt(position,part.Position)
  local alpha=config.Smoothing<=0 and 1 or 1-math.exp(-math.clamp(dt or 1/60,0,.1)*(120-config.Smoothing*1.1))
  camera.CFrame=camera.CFrame:Lerp(desired,alpha)
@@ -23901,10 +23715,11 @@ function S:SetOption(name,value)
  elseif choices[name]then if not choices[name][value]then return false,"Unknown option"end config[name]=value
  elseif booleans[name]~=nil then if type(value)~="boolean"then return false,"Expected a boolean"end config[name]=value
  else return false,"Unknown Aimlock setting"end
- clearTarget(self.Enabled and"Waiting for aimlock key"or"Off");return true
+ if self.Enabled then pauseTarget(target and"Keeping current player locked"or"Waiting for visible targets")else clearTarget("Off")end;return true
 end
 function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if not value then clearTarget("Waiting for aimlock key")end end
 function S:SetEnabled(value)
+ if value==true and self.Enabled and not self.Destroyed then return end
  Run:UnbindFromRenderStep(bindName)
  self.Enabled=value==true and not self.Destroyed and UIS.KeyboardEnabled and UIS.MouseEnabled
  if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");return end
@@ -23960,10 +23775,10 @@ return function(section,env)
  })
  dropdown("BindMode","Aim Activation",{"Toggle","Hold","Always"},"Press once to lock and again to unlock. Hold and Always are optional modes.")
  dropdown("TargetPart","Aim Target",{"Head","Chest","Body Center"},"Choose where the camera aims on the player.")
- slider("Range","Max Target Distance",1,500," studs","Skip players beyond this distance.")
- slider("FOV","Aim Area",30,400," px","Target area around the center of the screen.")
+ slider("Range","Max Target Distance",1,500," studs","Aiming pauses outside this distance, but keeps the same locked player.")
+ slider("FOV","Aim Area",30,400," px","Area around the screen center used to choose the initial target.")
  slider("Smoothing","Aim Smoothness",0,100,"%","0 snaps directly to the target. Higher values turn more gradually.")
- toggle("WallCheck","Aimlock Wall Check","Only aim at targets with a clear path from the camera.")
+ toggle("WallCheck","Aimlock Wall Check","Pause aiming behind walls without switching to another player.")
  toggle("TeamCheck","Aimlock Team Check","Skip players on the same non-neutral team.")
  section:AddStat({Name="Aimlock Status",Interval=.25,Get=function()
   local state=env.__ALLEN_INK_AIMLOCK
@@ -24090,117 +23905,6 @@ function S:GetSnapshot()return{Enabled=self.Enabled,Status=self.Status,Count=sel
 function S:Destroy()if self.Destroyed then return end self:SetEnabled(false);self.Destroyed=true;if E[key]==self then E[key]=nil end end
 E[key]=S
 return S
-]====],
-CandyESP=[====[
-assert(game.GameId == 7008097940, "Open Ink Game")
-local env = getgenv()
-local key = "__ALLEN_CANDY_ESP"
-if env[key] then env[key]:Destroy() end
-local state = {HubOnly = true, Enabled = false, Status = "Off"}
-local markers = {}
-local connection, addedConnection
-local folder
-local function pickup(object)
-    if not (object:IsA("Model") or object:IsA("BasePart")) then return false end
-    if object:FindFirstAncestor("Live") then return false end
-    local name = object.Name:lower()
-    return name == "candy" or name == "candypile" or name == "candypickup"
-        or name == "candydrop" or object:GetAttribute("CandyPickup") == true
-end
-local function clear()
-    if connection then connection:Disconnect(); connection = nil end
-    if addedConnection then addedConnection:Disconnect(); addedConnection = nil end
-    if folder then folder:Destroy(); folder = nil end
-    table.clear(markers)
-end
-local function refresh()
-    local count = 0
-    local root = game:GetService("Players").LocalPlayer.Character
-    root = root and root:FindFirstChild("HumanoidRootPart")
-    for object, marker in pairs(markers) do
-        if not object:IsDescendantOf(workspace) or not marker.Part:IsDescendantOf(object) and marker.Part ~= object then
-            marker.Highlight:Destroy()
-            marker.Gui:Destroy()
-            markers[object] = nil
-        else
-            count += 1
-            local position = marker.Part.Position
-            local distance = root and math.floor((position - root.Position).Magnitude)
-            marker.Text.Text = distance and ("Candy · " .. distance .. " studs") or "Candy"
-        end
-    end
-    state.Status = count .. " candy pickups marked"
-end
-local function add(object)
-    if not state.Enabled or markers[object] or not pickup(object) then return end
-    local ancestor = object.Parent
-    while ancestor and ancestor ~= workspace do
-        if pickup(ancestor) then return end
-        ancestor = ancestor.Parent
-    end
-    local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
-    if not part then return end
-    local highlight = Instance.new("Highlight")
-    highlight.Adornee = object
-    highlight.FillColor = Color3.fromRGB(255, 145, 30)
-    highlight.OutlineColor = Color3.fromRGB(255, 240, 140)
-    highlight.FillTransparency = 0.35
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Parent = folder
-    local gui = Instance.new("BillboardGui")
-    gui.Adornee = part
-    gui.AlwaysOnTop = true
-    gui.Size = UDim2.fromOffset(160, 30)
-    gui.StudsOffset = Vector3.new(0, 2, 0)
-    gui.Parent = folder
-    local text = Instance.new("TextLabel")
-    text.Size = UDim2.fromScale(1, 1)
-    text.BackgroundTransparency = 1
-    text.TextColor3 = Color3.fromRGB(255, 200, 90)
-    text.TextStrokeTransparency = 0.2
-    text.Font = Enum.Font.GothamBold
-    text.TextSize = 14
-    text.Text = "Candy"
-    text.Parent = gui
-    markers[object] = {Highlight = highlight, Gui = gui, Text = text, Part = part}
-end
-function state:SetEnabled(enabled)
-    clear()
-    self.Enabled = enabled == true and not self.Destroyed
-    self.Status = self.Enabled and "Looking for candy pickups" or "Off"
-    if not self.Enabled then return end
-    folder = Instance.new("Folder")
-    folder.Name = "AllenCandyESP"
-    folder.Parent = game:GetService("Players").LocalPlayer.PlayerGui
-    for _, object in ipairs(workspace:GetDescendants()) do add(object) end
-    addedConnection = workspace.DescendantAdded:Connect(function(object)
-        task.defer(function()
-            if self.Enabled and object:IsDescendantOf(workspace) then
-                add(object)
-                if object.Parent then add(object.Parent) end
-            end
-        end)
-    end)
-    local elapsed = 0
-    connection = game:GetService("RunService").Heartbeat:Connect(function(dt)
-        elapsed += dt
-        if elapsed < 1 then return end
-        elapsed = 0
-        refresh()
-    end)
-    refresh()
-end
-function state:GetSnapshot()
-    return {Enabled = self.Enabled, Status = self.Status}
-end
-function state:Destroy()
-    self:SetEnabled(false)
-    self.Destroyed = true
-    if env[key] == self then env[key] = nil end
-end
-env[key] = state
-return state
-
 ]====],
 SkyHitPrediction=[====[
 -- Bounded motion fitting and oriented-box forecasts. No input or combat requests.
@@ -25392,13 +25096,6 @@ if MODE == "combat" or MODE == "dodge" or MODE == "dodgeitem" then
     local controller = gameplay:FindFirstChild("CharacterStateController")
     assert(controller, "Join a Sky Fighters combat round to use this feature")
     States = require(controller)
-end
-local Event, Data
-if MODE == "bloodmoon" or MODE == "candy" then
-    local config = RS.Config:FindFirstChild("HalloweenEvent")
-    assert(config, "Halloween trackers are unavailable in this Sky Fighters place")
-    Event = require(config)
-    if MODE == "candy" then Data = require(RS.Modules.Data.DataManager).client end
 end
 local key = "__ALLEN_MATCH_" .. MODE
 if env[key] then env[key]:Destroy() end
@@ -26744,19 +26441,7 @@ local function rewardStep()
 end
 
 local function trackerStep()
-    if MODE == "bloodmoon" then
-        local window = Event.BloodMoonWindow(os.time())
-        if window then status("Blood Moon active · " .. math.max(0, window.End - os.time()) .. "s left")
-        else
-            local nextStart = math.huge
-            for _, w in ipairs(Event.BloodMoon.Windows) do if w.Start > os.time() then nextStart = math.min(nextStart, w.Start) end end
-            status(nextStart < math.huge and ("Next Blood Moon in " .. math.floor((nextStart - os.time()) / 60) .. " min") or "No upcoming Blood Moon window")
-        end
-    elseif MODE == "candy" then
-        local amount = tonumber(Data:GetValue({"EventsData", Event.EventKey, "Candy"})) or 0
-        if S.StartCandy == nil then S.StartCandy = amount end
-        status("Candy · " .. amount .. " · change " .. (amount - S.StartCandy) .. " this session")
-    elseif MODE == "cooldown" then
+    if MODE == "cooldown" then
         if not dashHandler then dashHandler = nativeDash() end
         if not dashHandler then status("Dash cooldown interface unavailable"); return end
         local values = debug.getupvalues(dashHandler)
@@ -27887,9 +27572,26 @@ local env=getgenv()
 local Players=game:GetService("Players")
 local LP=Players.LocalPlayer
 local RunService=game:GetService("RunService")
+local function connectionAlive(connection)
+    if not connection then return false end
+    local ok,value=pcall(function()return connection.Connected end)
+    -- Executor descriptors may omit Connected; the native cookie is validated below.
+    return not ok or value~=false
+end
 local M=env.__ALLEN_DALGONA_MANAGER
+if M and not M.Destroyed and not M.ConnectionCompat then
+    M.Destroyed=true
+    pcall(M.DropContext,M)
+    if M.Connection then pcall(function()M.Connection:Disconnect()end)end
+    for mode,c in pairs(M.Controllers or {})do
+        c.Enabled=false;c.Destroyed=true
+        local key="__ALLEN_DALGONA_"..mode
+        if env[key]==c then env[key]=nil end
+    end
+    env.__ALLEN_DALGONA_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -27912,7 +27614,7 @@ if not M or M.Destroyed then
         debug.setupvalue(context.Function,index,value)
     end
     local function valid(context)
-        return context and context.Connection.Connected~=false and context.Cookie.Parent and context.Outline.Parent
+        return context and connectionAlive(context.Connection) and context.Cookie.Parent and context.Outline.Parent
             and context.Character==LP.Character
     end
     local function releaseGuard(context)
@@ -27958,8 +27660,8 @@ if not M or M.Destroyed then
     end
     local function scan()
         for _,connection in ipairs(getconnections(RunService.RenderStepped)) do
-            local f=connection.Function
-            if type(f)=="function" and connection.Connected~=false then
+            local readable,f=pcall(function()return connection.Function end)
+            if readable and type(f)=="function" and connectionAlive(connection) then
                 local ok,source=pcall(debug.info,f,"s")
                 if ok and tostring(source):find("DalgonaClient",1,true) then
                     local success,u=pcall(debug.getupvalues,f)
@@ -28071,7 +27773,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 DalgonaLighter=[====[
 local MODE="lighter"
@@ -28085,9 +27786,26 @@ local env=getgenv()
 local Players=game:GetService("Players")
 local LP=Players.LocalPlayer
 local RunService=game:GetService("RunService")
+local function connectionAlive(connection)
+    if not connection then return false end
+    local ok,value=pcall(function()return connection.Connected end)
+    -- Executor descriptors may omit Connected; the native cookie is validated below.
+    return not ok or value~=false
+end
 local M=env.__ALLEN_DALGONA_MANAGER
+if M and not M.Destroyed and not M.ConnectionCompat then
+    M.Destroyed=true
+    pcall(M.DropContext,M)
+    if M.Connection then pcall(function()M.Connection:Disconnect()end)end
+    for mode,c in pairs(M.Controllers or {})do
+        c.Enabled=false;c.Destroyed=true
+        local key="__ALLEN_DALGONA_"..mode
+        if env[key]==c then env[key]=nil end
+    end
+    env.__ALLEN_DALGONA_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -28110,7 +27828,7 @@ if not M or M.Destroyed then
         debug.setupvalue(context.Function,index,value)
     end
     local function valid(context)
-        return context and context.Connection.Connected~=false and context.Cookie.Parent and context.Outline.Parent
+        return context and connectionAlive(context.Connection) and context.Cookie.Parent and context.Outline.Parent
             and context.Character==LP.Character
     end
     local function releaseGuard(context)
@@ -28156,8 +27874,8 @@ if not M or M.Destroyed then
     end
     local function scan()
         for _,connection in ipairs(getconnections(RunService.RenderStepped)) do
-            local f=connection.Function
-            if type(f)=="function" and connection.Connected~=false then
+            local readable,f=pcall(function()return connection.Function end)
+            if readable and type(f)=="function" and connectionAlive(connection) then
                 local ok,source=pcall(debug.info,f,"s")
                 if ok and tostring(source):find("DalgonaClient",1,true) then
                     local success,u=pcall(debug.getupvalues,f)
@@ -28269,7 +27987,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 DalgonaAntiCrack=[====[
 local MODE="anticrack"
@@ -28283,9 +28000,26 @@ local env=getgenv()
 local Players=game:GetService("Players")
 local LP=Players.LocalPlayer
 local RunService=game:GetService("RunService")
+local function connectionAlive(connection)
+    if not connection then return false end
+    local ok,value=pcall(function()return connection.Connected end)
+    -- Executor descriptors may omit Connected; the native cookie is validated below.
+    return not ok or value~=false
+end
 local M=env.__ALLEN_DALGONA_MANAGER
+if M and not M.Destroyed and not M.ConnectionCompat then
+    M.Destroyed=true
+    pcall(M.DropContext,M)
+    if M.Connection then pcall(function()M.Connection:Disconnect()end)end
+    for mode,c in pairs(M.Controllers or {})do
+        c.Enabled=false;c.Destroyed=true
+        local key="__ALLEN_DALGONA_"..mode
+        if env[key]==c then env[key]=nil end
+    end
+    env.__ALLEN_DALGONA_MANAGER=nil;M=nil
+end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -28308,7 +28042,7 @@ if not M or M.Destroyed then
         debug.setupvalue(context.Function,index,value)
     end
     local function valid(context)
-        return context and context.Connection.Connected~=false and context.Cookie.Parent and context.Outline.Parent
+        return context and connectionAlive(context.Connection) and context.Cookie.Parent and context.Outline.Parent
             and context.Character==LP.Character
     end
     local function releaseGuard(context)
@@ -28354,8 +28088,8 @@ if not M or M.Destroyed then
     end
     local function scan()
         for _,connection in ipairs(getconnections(RunService.RenderStepped)) do
-            local f=connection.Function
-            if type(f)=="function" and connection.Connected~=false then
+            local readable,f=pcall(function()return connection.Function end)
+            if readable and type(f)=="function" and connectionAlive(connection) then
                 local ok,source=pcall(debug.info,f,"s")
                 if ok and tostring(source):find("DalgonaClient",1,true) then
                     local success,u=pcall(debug.getupvalues,f)
@@ -28467,7 +28201,6 @@ if not M or M.Destroyed then
     end
 end
 return M:Create(MODE)
-
 ]====],
 GlassFinish=[====[
 local MODE="finish"
@@ -30006,6 +29739,11 @@ do
     local retired=env.__ALLEN_SKY_hitboxes
     if retired and type(retired.Destroy)=="function" then retired:Destroy() end
 end
+for _,key in ipairs({"__ALLEN_CANDY_ESP","__ALLEN_HALLOWEEN_SHOOT","__ALLEN_MATCH_bloodmoon","__ALLEN_MATCH_candy"})do
+    local retired=env[key]
+    if type(retired)=="table" and type(retired.Destroy)=="function"then pcall(retired.Destroy,retired)end
+    env[key]=nil
+end
 if env.__ALLEN_GENERAL_HUB then env.__ALLEN_GENERAL_HUB:Destroy() end
 if env.__ALLEN_SCRIPTS_HUB then env.__ALLEN_SCRIPTS_HUB:Destroy() end
 local hub={Version="2026-11-27-r58",Destroyed=false,Connections={},Controllers={},Busy={},Rows={}}
@@ -30071,12 +29809,8 @@ local features={
     {Id="match_qte",Section="Sky Fighters",Category="Minigames",Name="Auto QTE",Subtitle="Native shrinking-circle prompt timing",Game=8366716517,Key="__ALLEN_MATCH_qte",Source="Match",Mode="qte"},
     {Id="match_rewards",Section="Sky Fighters",Category="Utility",Name="Auto Claim Playtime Rewards",Subtitle="Claims eligible playtime rewards",Game=8366716517,Key="__ALLEN_MATCH_rewards",Source="Match",Mode="rewards"},
     {Id="match_cooldown",Section="Sky Fighters",Category="Alerts",Name="Cooldown Display",Subtitle="Native dash readiness and available power timers",Game=8366716517,Key="__ALLEN_MATCH_cooldown",Source="Match",Mode="cooldown"},
-    {Id="match_bloodmoon",Section="Sky Fighters",Category="Alerts",Name="Blood Moon Tracker",Subtitle="Active event and next configured window",Game=8366716517,Key="__ALLEN_MATCH_bloodmoon",Source="Match",Mode="bloodmoon"},
-    {Id="match_candy",Section="Sky Fighters",Category="Alerts",Name="Candy Tracker",Subtitle="Native balance and session change",Game=8366716517,Key="__ALLEN_MATCH_candy",Source="Match",Mode="candy"},
-    {Id="candyesp",Section="Ink Game",Category="Alerts",Name="Candy ESP",Subtitle="Orange pickup highlights and distance labels",Badge="Halloween",Game=INK,Key="__ALLEN_CANDY_ESP",Source="CandyESP"},
     {Id="ornamentesp",Section="Ink Game",Category="Alerts",Name="Ornament ESP",Subtitle="Native ornament pickups · distance labels",Badge="Christmas",Game=INK,Key="__ALLEN_ORNAMENT_ESP",Source="OrnamentESP"},
     {Id="instantinteract",Section="Ink Game",Category="Utility",Name="Instant Interact",Subtitle="Remove local prompt holds · normal range",Game=INK,Key="__ALLEN_INSTANT_INTERACT",Source="InstantInteract"},
-    {Id="halloweenshoot",Section="Ink Game",Category="Combat",Name="Halloween Auto Shoot + Ammo",Subtitle="Zombie NPCs and nearby ammo stations",Badge="Halloween",Game=INK,Key="__ALLEN_HALLOWEEN_SHOOT",Source="HalloweenShoot"},
     {Id="pa",Section="Project: Afternight",Category="Rhythm",Name="Auto Play",Subtitle="Native botplay · taps and holds · game scoring rules",Badge="New",Game=4557322431,Key="__ALLEN_PA_AUTOPLAY",Source="PA"},
     {Id="ubgcombat",Section="Untitled Boxing Game",Category="Combat",Name="Auto Combat",Subtitle="Timed counters · stamina-aware defense · safe footwork",Badge="New",Game=UBG,Key="__ALLEN_UBG_COMBAT",Source="UBGCombat"},
     {Id="bladeparry",Section="Blade Ball",Category="Combat",Name="Auto Parry",Subtitle="Disabled after BAC anti-cheat kick",Badge="Testing",Unavailable=true,Game=BLADE,Key="__BLADE_AUTO_PARRY",Source="BladeParry"},
