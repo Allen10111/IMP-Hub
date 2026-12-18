@@ -41,7 +41,7 @@ local key=star and "__ALLEN_STAR_ESP"or"__ALLEN_ORNAMENT_ESP"
 if E[key]then E[key]:Destroy()end
 local P=game:GetService("Players").LocalPlayer
 local Run=game:GetService("RunService")
-local S={Version=3,HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0,Errors=0,Recoveries=0}
+local S={Version=4,HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0,Errors=0,Recoveries=0}
 local records,order,connections,scopeConnections={},{},{},{}
 local scope,host
 local seed={}local seedIndex=1 local cursor=1 local elapsed=.25 local updating=false
@@ -66,8 +66,9 @@ local function eligible(model)
  if not(model:IsA("Model")or model:IsA("BasePart"))then return false end
  if not model.Name:match("^Dropped")or model.Name:sub(-7)=="_Client"then return false end
  local kind=model:GetAttribute("Name")
- local isStar=model.Name:match("^DroppedStar_")~=nil
-  or(type(kind)=="string"and kind:match("^Star_")~=nil)
+ -- The native event uses the exact ornament identity "Star".
+ -- "Star_Smaller" is a regular star-shaped ornament, regardless of progress.
+ local isStar=kind=="Star"or(kind==nil and model.Name=="DroppedStar")
  return star==isStar
 end
 local function track(model)
@@ -24196,7 +24197,7 @@ local key=star and "__ALLEN_STAR_ESP"or"__ALLEN_ORNAMENT_ESP"
 if E[key]then E[key]:Destroy()end
 local P=game:GetService("Players").LocalPlayer
 local Run=game:GetService("RunService")
-local S={Version=3,HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0,Errors=0,Recoveries=0}
+local S={Version=4,HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0,Errors=0,Recoveries=0}
 local records,order,connections,scopeConnections={},{},{},{}
 local scope,host
 local seed={}local seedIndex=1 local cursor=1 local elapsed=.25 local updating=false
@@ -24221,8 +24222,9 @@ local function eligible(model)
  if not(model:IsA("Model")or model:IsA("BasePart"))then return false end
  if not model.Name:match("^Dropped")or model.Name:sub(-7)=="_Client"then return false end
  local kind=model:GetAttribute("Name")
- local isStar=model.Name:match("^DroppedStar_")~=nil
-  or(type(kind)=="string"and kind:match("^Star_")~=nil)
+ -- The native event uses the exact ornament identity "Star".
+ -- "Star_Smaller" is a regular star-shaped ornament, regardless of progress.
+ local isStar=kind=="Star"or(kind==nil and model.Name=="DroppedStar")
  return star==isStar
 end
 local function track(model)
