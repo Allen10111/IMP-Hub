@@ -29914,7 +29914,7 @@ local features={
     {Id="shindo",Section="Shindo Life",Category="Movement",Name="Auto Dodge + Auto Block",Subtitle="Native movement · automatic power guard",Badge="Shindo Life",Game=SHINDO,Key="__SHINDO_AUTO_DODGE",Source="Shindo"},
     {Id="perm_guard",Section="Ink Game",Category="Utility",Name="Perm Guard",Subtitle="Sets the local perm-guard flag; does not purchase the gamepass",Game=INK,Source="PermGuard"},
     {Id="unlock_dash",Section="Ink Game",Category="Movement",Name="Unlock Dash",Subtitle="Sets Faster Sprint to level 6 locally",Game=INK,Source="UnlockDash"},
-    {Id="dodge",Section="Ink Game",Category="Movement",Name="Weapon Auto Dash",Subtitle="v8.06 · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
+    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.06 · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
     {Id="inkinjuries",Section="Ink Game",Category="Movement",Name="Remove Injuries",Subtitle="Red Light only · removes local injured walking and crawling",Game=INK,Source="RemoveInjuries"},
     {Id="inkrlgl",Section="Ink Game",Category="Movement",Name="Red Light, Green Light Auto Stop",Subtitle="Manual movement · stops on red until finish",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_RLGL",Source="RLGL"},
     {Id="dalgonaauto",Section="Ink Game",Category="Minigames",Name="Auto-complete Dalgona",Subtitle="Triggers native cookie completion · one attempt per cookie",Badge="Ink Game",Game=INK,Key="__ALLEN_DALGONA_auto",Source="DalgonaAuto"},
