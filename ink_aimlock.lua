@@ -23,7 +23,7 @@ end
 config.BindKey=keyName(config.BindKey)or"MouseButton2"
 config.Activation=nil
 E.__ALLEN_INK_AIMLOCK_CONFIG=config
-local S={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Status="Off",Checks=0,Errors=0,VisualVersion=2}
+local S={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Status="Off",Checks=0,Errors=0,VisualVersion=3}
 local target
 local highlight
 local nextAcquireAt=0
@@ -32,26 +32,27 @@ sightParams.FilterType=Enum.RaycastFilterType.Exclude
 sightParams.RespectCanCollide=true
 local sightOwn,sightOther
 local function hideHighlight()
- if highlight then highlight.Visible=false;highlight.Adornee=nil end
+ if highlight then highlight.Enabled=false;highlight.Adornee=nil end
 end
 local function destroyHighlight()
  if highlight then highlight:Destroy();highlight=nil end
 end
 local function prepareHighlight()
  if highlight then return end
- -- A single-part SelectionBox avoids the full-character Highlight render pass.
- highlight=Instance.new("SelectionBox");highlight.Name="AllenAimlockTarget"
- highlight.Color3=Color3.fromRGB(255,240,120)
- highlight.SurfaceTransparency=1;highlight.LineThickness=.04
- highlight.Visible=false;highlight.Parent=workspace
+ -- Adorn the whole character so the outline follows every body part.
+ highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
+ highlight.FillColor=Color3.fromRGB(255,240,120)
+ highlight.OutlineColor=Color3.fromRGB(255,240,120)
+ highlight.FillTransparency=.8;highlight.OutlineTransparency=0
+ highlight.DepthMode=Enum.HighlightDepthMode.Occluded
+ highlight.Enabled=false;highlight.Parent=workspace
 end
 local function showHighlight(character)
  if not config.Highlight then hideHighlight();return end
- local part=character and(character:FindFirstChild("UpperTorso")or character:FindFirstChild("Torso")or character:FindFirstChild("HumanoidRootPart"))
- if not(part and part:IsA("BasePart"))then hideHighlight();return end
+ if not(character and character:IsA("Model")and character.Parent)then hideHighlight();return end
  prepareHighlight()
- if highlight.Adornee~=part then highlight.Adornee=part end
- if not highlight.Visible then highlight.Visible=true end
+ if highlight.Adornee~=character then highlight.Adornee=character end
+ if not highlight.Enabled then highlight.Enabled=true end
 end
 local bindName="AllenInkAimlock"
 local function partFor(c)
