@@ -73,7 +73,7 @@ do
         if feature.Id:find("^hns_")then return "Hide & Seek" end
         if feature.Id=="inkrope" or feature.Id:find("^rope_")then return "Jump Rope" end
         if feature.Id=="inktug"then return "Tug of War" end
-        if feature.Id=="inkqte"then return "Auto QTE" end
+        if feature.Id=="inkqte"then return "Combat" end
         if feature.Id=="inkrlgl" or feature.Id=="inkinjuries" then return "Red Light" end
         if feature.Id:find("^dalgona")then return "Dalgona" end
         if feature.Id:find("^glass")then return "Glass Bridge" end

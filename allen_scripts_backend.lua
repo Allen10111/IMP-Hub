@@ -29940,7 +29940,7 @@ for _,item in ipairs({
  {"finish","Instant Finish Teleport","Verified landing required · server decides completion"}
 })do features[#features+1]={Id="rope_"..item[1],Section="Ink Game",Category="Minigames",Name=item[2],Subtitle=item[3],Badge="Jump Rope",Game=INK,Key="__ALLEN_ROPE_"..item[1],Source="RopeUtils",Mode=item[1]}end
 features[#features+1]={Id="inktug",Section="Ink Game",Category="Minigames",Name="Auto Pull",Subtitle="Tug of War · native QTE timing",Badge="Ink Game",Game=INK,Key="__INK_TUG_AUTO_PULL",Source="Tug"}
-features[#features+1]={Id="inkqte",Section="Ink Game",Category="Minigames",Name="Auto QTE",Subtitle="Times native combat / struggle ring prompts",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_AUTO_QTE",Source="AutoQTE"}
+features[#features+1]={Id="inkqte",Section="Ink Game",Category="Combat",Name="Auto QTE",Subtitle="Times native combat / struggle ring prompts",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_AUTO_QTE",Source="AutoQTE"}
 local hnsFeatures={
     {"exits","Exit ESP","Highlights Hide & Seek exits"},
     {"doors","Door ESP","Highlights key doors"},
@@ -30200,7 +30200,7 @@ buildNavigation=function()
     elseif selectedGame=="Hajime Rising" then
         tabs[#tabs+1]={"Hajime Rising","◇"}
     elseif selectedGame=="Ink Game" then
-        tabs[#tabs+1]={"Red Light","◉"};tabs[#tabs+1]={"Dalgona","◇"};tabs[#tabs+1]={"Glass Bridge","◇"};tabs[#tabs+1]={"Hide & Seek","◇"};tabs[#tabs+1]={"Tug of War","◇"};tabs[#tabs+1]={"Jump Rope","◇"};tabs[#tabs+1]={"Auto QTE","◇"};tabs[#tabs+1]={"Movement","↗"}
+        tabs[#tabs+1]={"Red Light","◉"};tabs[#tabs+1]={"Dalgona","◇"};tabs[#tabs+1]={"Glass Bridge","◇"};tabs[#tabs+1]={"Hide & Seek","◇"};tabs[#tabs+1]={"Tug of War","◇"};tabs[#tabs+1]={"Jump Rope","◇"};tabs[#tabs+1]={"Combat","◇"};tabs[#tabs+1]={"Movement","↗"}
     else
         for _,name in ipairs({"Aim","Movement","Rhythm","Alerts","Combat","Minigames","Utility","Hajime Rising","Forsaken"})do
             local found=false
@@ -30511,7 +30511,7 @@ do
         if feature.Id:find("^hns_")then return "Hide & Seek" end
         if feature.Id=="inkrope" or feature.Id:find("^rope_")then return "Jump Rope" end
         if feature.Id=="inktug"then return "Tug of War" end
-        if feature.Id=="inkqte"then return "Auto QTE" end
+        if feature.Id=="inkqte"then return "Combat" end
         if feature.Id=="inkrlgl" or feature.Id=="inkinjuries" then return "Red Light" end
         if feature.Id:find("^dalgona")then return "Dalgona" end
         if feature.Id:find("^glass")then return "Glass Bridge" end
