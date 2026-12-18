@@ -49,11 +49,11 @@ return function(app,gameName,providedLibrary)
   tabName=tabName=="Settings" and "Game Settings" or tabName
   local tab=tabs[tabName]
   if not tab then
-   tab=ui:CreateTab({Name=tabName,Icon="sliders-horizontal"});tabs[tabName]=tab
+   tab=ui:CreateTab({Name=({["Player & QoL"]="Player Tools",Dashboard="Overview",Live="Status",Alerts="ESP",Utility="Tools",Features="Scripts"})[tabName] or tabName,Icon="sliders-horizontal"});tabs[tabName]=tab
    tab.RightCol.Frame.Visible=false;tab.LeftCol.Frame.Size=UDim2.new(1,0,0,0)
   end
   local id=tabName.."/"..name
-  if not sections[id]then sections[id]=tab:Column("left"):CreateSection({Name=name})end
+  if not sections[id]then sections[id]=tab:Column("left"):CreateSection({Name=({["Player & QoL"]="Player Tools",Dashboard="Overview",Live="Status",Alerts="ESP",Utility="Tools",Features="Scripts"})[name] or name})end
   return sections[id]
  end
  local specs={}

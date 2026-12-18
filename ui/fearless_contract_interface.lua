@@ -28,7 +28,7 @@ return function(app, library, root)
     local function section(page, name, icon)
         local tab = tabs[page]
         if not tab then
-            tab = ui:CreateTab({Name = page, Icon = icon})
+            tab = ui:CreateTab({Name = ({Aim="Aim Assist",Visuals="ESP",Utility="Tools"})[page] or page, Icon = icon})
             tabs[page] = tab
             tab.RightCol.Frame.Visible = false
             tab.LeftCol.Frame.Size = UDim2.new(1, 0, 0, 0)

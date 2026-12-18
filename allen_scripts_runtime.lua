@@ -65,6 +65,7 @@ do
     addName(gameName~="Other experience" and gameName or nil)
     addName("Universal")
     for _,feature in ipairs(features)do addName(feature.Section)end
+    local sectionLabels={Alerts="ESP",Aim="Aim Assist",Rhythm="Music Games",Utility="Tools",Features="Scripts",Minigames="Game Modes",["Auto QTE"]="Quick-Time Events",["Red Light"]="Red Light, Green Light"}
     local icons={Movement="footprints",Combat="swords",Alerts="eye",Minigames="gamepad-2",
         Utility="wrench",Rhythm="music",Aim="crosshair",Forsaken="library",
         ["Hajime Rising"]="flame"}
@@ -127,11 +128,11 @@ do
         for _,feature in ipairs(features)do if feature.Section==gameName or feature.Section=="Universal" then
             local key=feature.Section=="Universal" and "Utility" or group(feature)
             if not groups[key] then
-                local page=ui:CreateTab({Name=key,Icon=icons[key] or "layout-grid"})
+                local page=ui:CreateTab({Name=sectionLabels[key] or key,Icon=icons[key] or "layout-grid"})
                 tabs[key]=page
                 page.RightCol.Frame.Visible=false
                 page.LeftCol.Frame.Size=UDim2.new(1,0,0,0)
-                groups[key]=page:Column("left"):CreateSection({Name=key,Icon=icons[key] or "sliders-horizontal"})
+                groups[key]=page:Column("left"):CreateSection({Name=sectionLabels[key] or key,Icon=icons[key] or "sliders-horizontal"})
             end
             local section=groups[key]
             if key=="Dalgona" then
