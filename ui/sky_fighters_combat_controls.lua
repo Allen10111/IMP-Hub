@@ -5,6 +5,7 @@ return function(section, env, mode)
     local specs = {
         AuraRadius = { 3, 30, 10 }, AttackIntervalMs = { 220, 2000, 250 },
         TeamCheck = true, LineOfSight = true, AutoFace = true,
+        AutoTiming = false, AdvancedPrediction = true,
     }
     local controls = {}
     -- The old body-expansion group and its cross-group registry are retired.
@@ -56,7 +57,9 @@ return function(section, env, mode)
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")
-    slider("AttackIntervalMs", "Attack Interval", " ms", 0, "Minimum time between equipped Fists, Pole, Katana, Scythe, Striker or Gun attacks. Native cooldowns remain active.")
+    slider("AttackIntervalMs", "Minimum Attack Interval", " ms", 0, "Minimum time between attack requests, including Auto Timing. Equipped styles keep their native cooldowns.")
+    toggle("AutoTiming", "Auto Timing", "Wait until the target is expected inside your style's native attack box when the swing connects. Uses attack windup and relative movement; keeps the minimum attack interval and native cooldowns.")
+    toggle("AdvancedPrediction", "Advanced Prediction", "Refine Auto Timing with bounded acceleration from recent movement samples, alongside relative velocity. Applies only while Auto Timing is on.")
     toggle("LineOfSight", "Line of Sight", "Require a clear path to the target before attacking.")
     toggle("AutoFace", "Face Target", "Turn toward the nearby target without moving your character's position.")
     toggle("TeamCheck", "Team Check", "Skip players on your team when choosing a Kill Aura target.")
