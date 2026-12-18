@@ -6,6 +6,14 @@ local Run = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 local env = getgenv()
+local config = type(env.__ALLEN_SKY_COMBAT_CONFIG) == "table" and env.__ALLEN_SKY_COMBAT_CONFIG or {}
+local function reactionMs(value)
+    local number = tonumber(value)
+    if not number or number ~= number or number == math.huge or number == -math.huge then return end
+    return math.floor(math.clamp(number, 1, 100) + .5)
+end
+config.DodgeReactionMs = reactionMs(config.DodgeReactionMs) or 5
+env.__ALLEN_SKY_COMBAT_CONFIG = config
 local gameplay = RS.Modules.Gameplay
 local MODE = MATCH_MODE_LITERAL
 local States
@@ -23,11 +31,12 @@ if MODE == "bloodmoon" or MODE == "candy" then
 end
 local key = "__ALLEN_MATCH_" .. MODE
 if env[key] then env[key]:Destroy() end
-local S = {HubOnly = true, Enabled = false, Destroyed = false, Status = "Off", Actions = 0, Generation = 0, QTEEnabled = true, ItemDodgeEnabled = true}
+local S = {HubOnly = true, Enabled = false, Destroyed = false, Status = "Off", Actions = 0, Generation = 0, QTEEnabled = true, ItemDodgeEnabled = true, Config = config}
 S.DodgeRevision = 4
-local connections, markers, watches, threats = {}, {}, {}, {}
+local connections, markers, watches, threats, threatPlayers = {}, {}, {}, {}, {}
 local folder, dashHandler, powerThreats
-local nextScan, nextAction, nextSlow = 0, 0, 0
+local nextScan, nextAction, nextSlow, nextProfileScan = 0, 0, 0, 0
+local lastDodgeCheck
 local rewardBusy = false
 local qteCallbacks = {}
 local attemptedQtes = setmetatable({}, {__mode = "k"})
@@ -224,6 +233,7 @@ local function nativeDash()
 end
 
 local function scanThreats()
+    if not S.Enabled or S.Destroyed then return end
     local present = {}
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
@@ -234,7 +244,11 @@ local function scanThreats()
                 present[player] = animator
                 if not watches[player] or watches[player].Animator ~= animator then
                     if watches[player] then watches[player].Connection:Disconnect() end
+                    local generation = S.Generation
                     local function observeTrack(track)
+                        local watcher = watches[player]
+                        if not S.Enabled or S.Destroyed or S.Generation ~= generation or player.Character ~= character
+                            or not watcher or watcher.Animator ~= animator then return end
                         local id = track.Animation and track.Animation.AnimationId:match("%d+")
                         local candidate = resolveAttackProfile(character, id)
                         if candidate then
@@ -260,6 +274,60 @@ local function scanThreats()
             watches[player], threats[player] = nil, nil
         end
     end
+end
+
+local function clearThreatPlayer(player)
+    local entry = threatPlayers[player]
+    if entry then
+        if entry.Added then entry.Added:Disconnect() end
+        if entry.Removing then entry.Removing:Disconnect() end
+        if entry.Descendants then entry.Descendants:Disconnect() end
+        threatPlayers[player] = nil
+    end
+    local watcher = watches[player]
+    if watcher then watcher.Connection:Disconnect(); watches[player] = nil end
+    threats[player] = nil
+end
+
+local function prepareThreatWatching()
+    local generation = S.Generation
+    local function active()
+        return S.Enabled and not S.Destroyed and S.Generation == generation
+    end
+    local function watchPlayer(player, deferScan)
+        if player == LP or player.Parent ~= Players or not active() or threatPlayers[player] then return end
+        local entry = {}
+        threatPlayers[player] = entry
+        local function watchCharacter(character, deferCharacterScan)
+            if not active() or threatPlayers[player] ~= entry or player.Character ~= character then return end
+            if entry.Descendants then entry.Descendants:Disconnect() end
+            entry.Character = character
+            entry.Descendants = character.DescendantAdded:Connect(function(instance)
+                if active() and threatPlayers[player] == entry and player.Character == character and entry.Character == character
+                    and (instance:IsA("Humanoid") or instance:IsA("Animator")
+                        or instance.Name == "HumanoidRootPart" and instance:IsA("BasePart")) then
+                    scanThreats()
+                end
+            end)
+            if not deferCharacterScan then scanThreats() end
+        end
+        entry.Added = player.CharacterAdded:Connect(watchCharacter)
+        entry.Removing = player.CharacterRemoving:Connect(function(character)
+            if not active() or threatPlayers[player] ~= entry or entry.Character ~= character then return end
+            if entry.Descendants then entry.Descendants:Disconnect(); entry.Descendants = nil end
+            entry.Character = nil
+            local watcher = watches[player]
+            if watcher then watcher.Connection:Disconnect(); watches[player] = nil end
+            threats[player] = nil
+        end)
+        if player.Character then watchCharacter(player.Character, deferScan) end
+    end
+    connections[#connections + 1] = Players.PlayerAdded:Connect(watchPlayer)
+    connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
+        if active() then clearThreatPlayer(player) end
+    end)
+    for _, player in ipairs(Players:GetPlayers()) do watchPlayer(player, true) end
+    scanThreats()
 end
 
 local function reportedHitbox(cf, size)
@@ -997,7 +1065,6 @@ end
 itemDodgeStep = function(now)
     local full = env.__ALLEN_MATCH_combat
     if full and full.Enabled then status("Full Auto Combat manages the dodge item"); return end
-    if now >= nextScan then nextScan = now + .4; scanThreats() end
     local character = LP.Character
     local humanoid, root = live(character)
     if not root then status("Dodge item waiting for character"); return end
@@ -1058,9 +1125,8 @@ local function combatStep(now)
     bindCombatCharacter(character, humanoid)
     observeOutcome(humanoid, now)
     local readyDodgeItem = usableDodgeItem(character, now)
-    if now >= nextScan then
-        nextScan = now + .4
-        scanThreats()
+    if now >= nextProfileScan then
+        nextProfileScan = now + .4
         local present = {}
         for _, p in ipairs(Players:GetPlayers()) do present[p.UserId or p.Name] = true end
         for id in pairs(brain.Profiles) do if not present[id] then brain.Profiles[id] = nil end end
@@ -1223,7 +1289,6 @@ local function defenseStep(now)
     if full and full.Enabled then status("Full Auto Combat controls defense"); return end
     local item = env.__ALLEN_MATCH_dodgeitem
     if item and item.Enabled then status("Auto Dodge controls defense"); return end
-    if now >= nextScan then nextScan = now + .5; scanThreats() end
     local character = LP.Character
     local humanoid, root = live(character)
     if not root or blocked(character) then status("Defense waiting for recovery"); return end
@@ -1347,6 +1412,7 @@ local function stop()
     if powerThreats then powerThreats:Destroy(); powerThreats = nil end
     for _, c in ipairs(connections) do c:Disconnect() end
     table.clear(connections)
+    for player in pairs(threatPlayers) do clearThreatPlayer(player) end
     for _, w in pairs(watches) do w.Connection:Disconnect() end
     table.clear(watches)
     table.clear(threats)
@@ -1359,6 +1425,16 @@ local function stop()
     local h, r = live(S.Moving)
     if h and S.Moving == LP.Character then h:MoveTo(r.Position) end
     S.Moving = nil
+    lastDodgeCheck, S.EffectiveCheckIntervalMs = nil, nil
+end
+
+function S:SetOption(name, value)
+    if name ~= "DodgeReactionMs" then return false, "Unknown Sky Fighters option" end
+    local milliseconds = reactionMs(value)
+    if not milliseconds then return false, "Expected a finite number" end
+    config.DodgeReactionMs = milliseconds
+    lastDodgeCheck, self.EffectiveCheckIntervalMs = nil, nil
+    return true
 end
 
 function S:SetEnabled(enabled)
@@ -1405,20 +1481,33 @@ function S:SetEnabled(enabled)
         if event and event:IsA("RemoteEvent") then
             connections[#connections + 1] = event.OnClientEvent:Connect(reportedHitbox)
         end
+        prepareThreatWatching()
     end
     prepareVisuals()
     status("Starting " .. MODE)
     local elapsed = 0
-    nextScan, nextSlow = 0, 0
+    nextScan, nextSlow, nextProfileScan = 0, 0, 0
     connections[#connections + 1] = Run.Heartbeat:Connect(function(dt)
         local frameMs = dt * 1000
         S.FrameMs = S.FrameMs and S.FrameMs * .9 + frameMs * .1 or frameMs
         elapsed += dt
-        if MODE ~= "combat" and MODE ~= "dodge" and MODE ~= "dodgeitem" and elapsed < (MODE == "qte" and 1/30 or .1) then return end
-        elapsed = 0
+        local defensive = MODE == "combat" or MODE == "dodge" or MODE == "dodgeitem"
+        local interval = defensive and config.DodgeReactionMs / 1000 or MODE == "qte" and 1/30 or .1
         local now = os.clock()
+        local checkDue = elapsed >= interval
+        local scanDue = defensive and now >= nextScan
+        -- Watcher attachment has its own 50 ms fallback, even at a slower decision setting.
+        -- Native animation callbacks and character-availability hooks still run immediately.
+        if not checkDue and not scanDue then return end
         local started = os.clock()
         local ok, err = pcall(function()
+            if scanDue then nextScan = now + .05; scanThreats() end
+            if not checkDue then return end
+            elapsed = 0
+            if defensive then
+                S.EffectiveCheckIntervalMs = lastDodgeCheck and (now - lastDodgeCheck) * 1000 or nil
+                lastDodgeCheck = now
+            end
             if MODE == "combat" then combatStep(now); if self.QTEEnabled then qteStep() end
             elseif MODE == "dodge" then defenseStep(now)
             elseif MODE == "dodgeitem" then itemDodgeStep(now)
@@ -1439,7 +1528,11 @@ function S:GetSnapshot()
     local full = MODE == "qte" and env.__ALLEN_MATCH_combat
     if full and full.Enabled and not full.Destroyed then return {Enabled = full.QTEEnabled, Status = "Managed by Full Auto Combat"} end
     local itemOwner = MODE == "dodgeitem" and env.__ALLEN_MATCH_combat
-    if itemOwner and itemOwner.Enabled and not itemOwner.Destroyed then return {Enabled = itemOwner.ItemDodgeEnabled, Status = "Managed by Full Auto Combat"} end
+    if itemOwner and itemOwner.Enabled and not itemOwner.Destroyed then
+        return {Enabled = itemOwner.ItemDodgeEnabled, Status = "Managed by Full Auto Combat",
+            DodgeReactionMs = config.DodgeReactionMs, EffectiveCheckIntervalMs = itemOwner.EffectiveCheckIntervalMs,
+            FrameMs = itemOwner.FrameMs}
+    end
     return {Enabled = self.Enabled, Status = self.Status, Actions = self.Actions,
         Decision = self.Decision, Target = self.TargetName, ObservedAttacks = self.ObservedAttacks,
         AttackRequests = self.AttackRequests, DashRequests = self.DashRequests, JumpRequests = self.JumpRequests,
@@ -1450,6 +1543,7 @@ function S:GetSnapshot()
         ItemRequests = self.ItemRequests, ItemAccepted = self.ItemAccepted, ItemDodged = self.ItemDodged,
         ItemMissed = self.ItemMissed, ItemStatus = self.ItemStatus,
         DodgeRevision = self.DodgeRevision, ThreatStatus = self.ThreatStatus, InstantChecks = self.InstantChecks,
+        DodgeReactionMs = config.DodgeReactionMs, EffectiveCheckIntervalMs = self.EffectiveCheckIntervalMs,
         PingMs = self.PingMs, FrameMs = self.FrameMs,
         DamageObserved = self.DamageObserved, MaxStepMs = self.MaxStepMs}
 end

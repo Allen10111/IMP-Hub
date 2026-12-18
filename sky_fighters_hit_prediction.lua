@@ -36,13 +36,23 @@ return function()
                 table.clear(history)
                 history.BlockedUntil = now + .12
                 return nil
-            elseif dt < 1 / 240 then
-                return {Position = position, Velocity = velocity, Acceleration = zero, Fitted = false}
+            elseif dt < 1 / 60 then
+                -- Fast reaction checks reuse the fit while their current position
+                -- stays fresh. They must not shrink eight samples below 40 ms.
+                local cached = history.Cached
+                local advancedVelocity = cached and cached.Fitted
+                    and cached.FittedVelocity + cached.Acceleration * dt or nil
+                local fitted = advancedVelocity and advancedVelocity.Magnitude <= 180
+                    and (advancedVelocity - velocity).Magnitude <= 45 or false
+                return {Position = position, Velocity = velocity,
+                    Acceleration = fitted and cached.Acceleration or zero,
+                    FittedVelocity = fitted and advancedVelocity or nil, Fitted = fitted}
             end
         end
         history[#history + 1] = {Time = now, Position = position}
         while #history > 8 or (#history > 1 and now - history[1].Time > .25) do table.remove(history, 1) end
         local sample = {Position = position, Velocity = velocity, Acceleration = zero, Fitted = false}
+        history.Cached = sample
         if #history < 3 or now - history[1].Time < .04 then return sample end
         -- Weighted least squares: p(t)-p(0) = velocity*t + .5*acceleration*t^2.
         -- Anchoring the fit at the current replicated position prevents intercept drift.

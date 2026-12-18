@@ -23876,13 +23876,23 @@ return function()
                 table.clear(history)
                 history.BlockedUntil = now + .12
                 return nil
-            elseif dt < 1 / 240 then
-                return {Position = position, Velocity = velocity, Acceleration = zero, Fitted = false}
+            elseif dt < 1 / 60 then
+                -- Fast reaction checks reuse the fit while their current position
+                -- stays fresh. They must not shrink eight samples below 40 ms.
+                local cached = history.Cached
+                local advancedVelocity = cached and cached.Fitted
+                    and cached.FittedVelocity + cached.Acceleration * dt or nil
+                local fitted = advancedVelocity and advancedVelocity.Magnitude <= 180
+                    and (advancedVelocity - velocity).Magnitude <= 45 or false
+                return {Position = position, Velocity = velocity,
+                    Acceleration = fitted and cached.Acceleration or zero,
+                    FittedVelocity = fitted and advancedVelocity or nil, Fitted = fitted}
             end
         end
         history[#history + 1] = {Time = now, Position = position}
         while #history > 8 or (#history > 1 and now - history[1].Time > .25) do table.remove(history, 1) end
         local sample = {Position = position, Velocity = velocity, Acceleration = zero, Fitted = false}
+        history.Cached = sample
         if #history < 3 or now - history[1].Time < .04 then return sample end
         -- Weighted least squares: p(t)-p(0) = velocity*t + .5*acceleration*t^2.
         -- Anchoring the fit at the current replicated position prevents intercept drift.
@@ -24009,7 +24019,7 @@ return function(mode, predictionFactory)
     local key = "__ALLEN_SKY_aura"
     if env[key] and type(env[key].Destroy) == "function" then env[key]:Destroy() end
     local ranges = {
-        AuraRadius = {10, 3, 30}, AttackIntervalMs = {250, 220, 2000},
+        AuraRadius = {10, 3, 30}, AttackIntervalMs = {250, 220, 2000}, AuraReactionMs = {5, 1, 100},
     }
     local booleans = {TeamCheck = true, LineOfSight = true, AutoFace = true,
         AutoTiming = false, AdvancedPrediction = true}
@@ -24019,7 +24029,11 @@ return function(mode, predictionFactory)
         local n = tonumber(value)
         return n and n == n and n ~= math.huge and n ~= -math.huge and n or nil
     end
-    for name, spec in pairs(ranges) do config[name] = math.clamp(number(config[name]) or spec[1], spec[2], spec[3]) end
+    for name, spec in pairs(ranges) do
+        local value = number(config[name]) or spec[1]
+        if name == "AuraReactionMs" then value = math.floor(value + .5) end
+        config[name] = math.clamp(value, spec[2], spec[3])
+    end
     for name, default in pairs(booleans) do if type(config[name]) ~= "boolean" then config[name] = default end end
     env.__ALLEN_SKY_COMBAT_CONFIG = config
     local state = {
@@ -24027,6 +24041,7 @@ return function(mode, predictionFactory)
         Status = "Off", Actions = 0, Targets = 0, Errors = 0,
     }
     local connections = {}
+    local characterConnections, toolConnections = {}, {}
     local heartbeat, pendingRelease, facing
     local facingUntil = 0
     local nextAttack, elapsed = 0, 0
@@ -24034,7 +24049,17 @@ return function(mode, predictionFactory)
     local predictor = type(predictionFactory) == "function" and predictionFactory() or nil
     local motionSamples = setmetatable({}, {__mode = "k"})
     local timingCache = {}
-    local pingMs, nextPing = 100, 0
+    local pingMs, nextPing, pingReady = 100, 0, false
+    local stepping, generation, queuedGeneration = false, 0, nil
+    local wake
+    local function disconnectCharacter()
+        for _, connection in ipairs(characterConnections) do connection:Disconnect() end
+        table.clear(characterConnections)
+        for tool, list in pairs(toolConnections) do
+            for _, connection in ipairs(list) do connection:Disconnect() end
+            toolConnections[tool] = nil
+        end
+    end
     local function clearPrediction()
         if predictor then predictor:Clear() end
         table.clear(motionSamples)
@@ -24042,10 +24067,11 @@ return function(mode, predictionFactory)
             for _, track in pairs(cache.Tracks) do pcall(track.Destroy, track) end
         end
         table.clear(timingCache)
-        state.EstimatedContactMs, state.PredictionFitted = nil, nil
+        state.EstimatedContactMs, state.EstimatedLatencyMs, state.PredictionFitted = nil, nil, nil
     end
     local function disconnect()
         if heartbeat then heartbeat:Disconnect(); heartbeat = nil end
+        disconnectCharacter()
         for _, connection in ipairs(connections) do connection:Disconnect() end
         table.clear(connections)
     end
@@ -24193,6 +24219,31 @@ return function(mode, predictionFactory)
         local result = count > 0 and total / count or 1
         return profile.Legacy and result > 0 and result or not profile.Legacy and math.max(.1, result) or nil
     end
+    local function updatePing(now)
+        if now < nextPing then return end
+        nextPing = now + .5
+        local ok, value = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+        local measured = ok and number(value)
+        local source = "Data Ping"
+        local failure = ok and "Invalid Data Ping value" or tostring(value)
+        if not measured or measured < 0 or measured > 1000 then
+            local fallbackOK, oneWay = pcall(function() return LP:GetNetworkPing() end)
+            oneWay = fallbackOK and number(oneWay)
+            measured = oneWay and oneWay >= 0 and oneWay <= .5 and oneWay * 2000 or nil
+            source = "Network ping estimate"
+        end
+        if measured then
+            pingMs = pingReady and pingMs * .7 + measured * .3 or measured
+            pingReady = true
+            state.LatencySource = source
+            if source == "Data Ping" then state.PingReadError = nil
+            else state.PingReadError = failure:sub(1, 160) end
+        else
+            state.LatencySource = pingReady and "Last measured ping" or "Default estimate"
+            state.PingReadError = failure:sub(1, 160)
+        end
+        state.PingMs = pingMs
+    end
     local function contactEnvelope(character, profile, now)
         local multiplier = swingMultiplier(character, profile)
         if not multiplier then return nil, "Invalid native swing multiplier" end
@@ -24237,12 +24288,6 @@ return function(mode, predictionFactory)
                 local speed = profile.Move == "Pole" and multiplier or .8 * multiplier
                 contacts[#contacts + 1] = contact / speed
             end
-        end
-        if now >= nextPing then
-            nextPing = now + 1
-            local ok, value = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
-            value = ok and number(value)
-            if value and value >= 0 and value <= 1000 then pingMs = pingMs * .7 + value * .3 end
         end
         -- Server-confirmed styles travel Begin -> Start -> Hit. Legacy Striker
         -- activates on the server, where its marker/timer resolves contact. These are bounded latency
@@ -24385,6 +24430,7 @@ return function(mode, predictionFactory)
             local n = number(value)
             if not n then return false, "Expected a finite number" end
             config[name] = math.clamp(n, spec[2], spec[3])
+            if name == "AuraReactionMs" then config[name] = math.floor(config[name] + .5) end
         elseif booleans[name] ~= nil then
             if type(value) ~= "boolean" then return false, "Expected a boolean" end
             config[name] = value
@@ -24393,57 +24439,130 @@ return function(mode, predictionFactory)
         else return false, "Unknown Sky Fighters option" end
         return true
     end
-    function state:Step(now)
-        if not self.Enabled or self.Destroyed then return end
+    local function stepBody(now)
         local native = getStates()
         local character = LP.Character
         local _, root = live(character)
         if not native or not root then
-            cleanup(); self.Status = not native and "Waiting for native combat state" or "Waiting for character"; return
+            cleanup(); state.Status = not native and "Waiting for native combat state" or "Waiting for character"; return
         end
         now = now or os.clock()
+        updatePing(now)
         if config.AutoTiming and predictor then
             table.clear(motionSamples)
             motionSamples[root] = predictor:Observe(root, now)
             for _, player in ipairs(Players:GetPlayers()) do
                 if player ~= LP then
                     local _, otherRoot = live(player.Character)
-                    if otherRoot then motionSamples[otherRoot] = predictor:Observe(otherRoot, now) end
+                    if otherRoot and (otherRoot.Position - root.Position).Magnitude <= config.AuraRadius + 8 then
+                        motionSamples[otherRoot] = predictor:Observe(otherRoot, now)
+                    end
                 end
             end
         end
         auraStep(now, character, root, native)
     end
+    function state:Step(now)
+        if not self.Enabled or self.Destroyed or stepping then return end
+        stepping = true
+        local ok, err = xpcall(function() stepBody(now) end, debug.traceback)
+        stepping = false
+        if not ok then error(err, 0) end
+    end
+    local function safeStep(now)
+        local ok, err = xpcall(function() state:Step(now) end, debug.traceback)
+        if not ok then
+            state.Errors += 1
+            state.LastError = tostring(err)
+            state:SetEnabled(false)
+            state.Status = "Stopped · " .. tostring(err):sub(1, 120)
+        end
+    end
+    wake = function()
+        if not state.Enabled or state.Destroyed or queuedGeneration == generation then return end
+        local current = generation
+        queuedGeneration = current
+        task.defer(function()
+            if generation ~= current then return end
+            queuedGeneration = nil
+            if state.Enabled and not state.Destroyed then safeStep(os.clock()) end
+        end)
+    end
+    local function bindCharacter(character)
+        disconnectCharacter()
+        if not character then return end
+        local function connect(signal, list)
+            if signal and type(signal.Connect) == "function" then list[#list + 1] = signal:Connect(wake) end
+        end
+        local function watchTool(tool)
+            if not tool:IsA("Tool") or toolConnections[tool] then return end
+            local list = {}
+            toolConnections[tool] = list
+            connect(tool:GetPropertyChangedSignal("Enabled"), list)
+            if type(tool.GetAttributeChangedSignal) == "function" then
+                for _, name in ipairs({"OnCooldown", "CombatRulesBlocked", "PowerId", "MoveId"}) do
+                    connect(tool:GetAttributeChangedSignal(name), list)
+                end
+            end
+            for _, name in ipairs({"HotbarActivated", "HotbarDeactivated"}) do
+                local event = tool:FindFirstChild(name)
+                if event and event:IsA("BindableEvent") then connect(event.Event, list) end
+            end
+        end
+        local function childAdded(child)
+            watchTool(child)
+            if child.Name == "States" then
+                connect(child.ChildAdded, characterConnections)
+                connect(child.ChildRemoved, characterConnections)
+                connect(child.DescendantAdded, characterConnections)
+                connect(child.DescendantRemoving, characterConnections)
+            end
+            wake()
+        end
+        characterConnections[#characterConnections + 1] = character.ChildAdded:Connect(childAdded)
+        characterConnections[#characterConnections + 1] = character.ChildRemoved:Connect(function(child)
+            local list = toolConnections[child]
+            if list then for _, connection in ipairs(list) do connection:Disconnect() end; toolConnections[child] = nil end
+            wake()
+        end)
+        connect(character.AttributeChanged, characterConnections)
+        for _, child in ipairs(character:GetChildren()) do childAdded(child) end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid then connect(humanoid.HealthChanged, characterConnections); connect(humanoid.Died, characterConnections) end
+    end
     function state:SetEnabled(enabled)
+        generation += 1
+        queuedGeneration = nil
         self.Enabled = false
         disconnect()
         cleanup()
-        elapsed, nextAttack = 0, 0
+        elapsed, nextAttack, nextPing = 0, 0, 0
         if enabled ~= true or self.Destroyed then self.Status = "Off"; return end
         self.Enabled, self.Status = true, "Starting " .. mode
-        local function characterChanged()
+        local function characterChanged(character)
             cleanup()
             nextAttack = 0
+            bindCharacter(character)
+            wake()
         end
         connections[#connections + 1] = LP.CharacterAdded:Connect(characterChanged)
-        connections[#connections + 1] = LP.CharacterRemoving:Connect(characterChanged)
+        connections[#connections + 1] = LP.CharacterRemoving:Connect(function()
+            cleanup(); disconnectCharacter(); nextAttack = 0
+        end)
+        bindCharacter(LP.Character)
         heartbeat = Run.Heartbeat:Connect(function(dt)
             elapsed += dt
-            if elapsed < (config.AutoTiming and 1 / 30 or .1) then return end
+            if elapsed < config.AuraReactionMs / 1000 then return end
             elapsed = 0
-            local ok, err = xpcall(function() self:Step(os.clock()) end, debug.traceback)
-            if not ok then
-                self.Errors += 1
-                self.LastError = tostring(err)
-                self:SetEnabled(false)
-                self.Status = "Stopped · " .. tostring(err):sub(1, 120)
-            end
+            safeStep(os.clock())
         end)
     end
     function state:GetSnapshot()
         return {Enabled = self.Enabled, Status = self.Status, Actions = self.Actions, Targets = self.Targets,
             Style = self.Style, LastError = self.LastError, Errors = self.Errors,
             AutoTiming = config.AutoTiming, AdvancedPrediction = config.AdvancedPrediction,
+            AuraReactionMs = config.AuraReactionMs, PingMs = self.PingMs,
+            LatencySource = self.LatencySource, PingReadError = self.PingReadError,
             EstimatedContactMs = self.EstimatedContactMs, EstimatedLatencyMs = self.EstimatedLatencyMs,
             PredictionFitted = self.PredictionFitted}
     end
@@ -24457,6 +24576,65 @@ return function(mode, predictionFactory)
     return state
 end
 ]====],
+SkyDodgeControls=[====[
+-- Sky Fighters Dodge options. Creating controls never enables gameplay.
+return function(section, env)
+    local controls = {}
+    local function milliseconds(value, fallback)
+        local n = tonumber(value)
+        if not n or n ~= n or math.abs(n) == math.huge then return fallback end
+        return math.clamp(math.floor(n + .5), 1, 100)
+    end
+    local function config()
+        local c = env.__ALLEN_SKY_COMBAT_CONFIG
+        if type(c) ~= "table" then c = {}; env.__ALLEN_SKY_COMBAT_CONFIG = c end
+        c.DodgeReactionMs = milliseconds(c.DodgeReactionMs, 5)
+        return c
+    end
+    local function sync()
+        controls.DodgeReactionMs.Set(config().DodgeReactionMs, true)
+    end
+    local function setOption(value)
+        local c = config()
+        local previous = c.DodgeReactionMs
+        value = milliseconds(value, previous)
+        local targets, seen = {}, {}
+        local function include(state)
+            if type(state) == "table" and not state.Destroyed and not seen[state]
+                and type(state.SetOption) == "function" then
+                seen[state] = true
+                targets[#targets + 1] = state
+            end
+        end
+        local full = env.__ALLEN_MATCH_combat
+        if type(full) == "table" and full.Enabled then include(full) end
+        include(env.__ALLEN_MATCH_dodgeitem)
+        include(env.__ALLEN_MATCH_dodge)
+        for _, state in ipairs(targets) do
+            local called, accepted, err = pcall(state.SetOption, state, "DodgeReactionMs", value)
+            if not called or accepted == false then
+                -- Match controllers share this table; retain the previous setting
+                -- if any current controller rejects the option.
+                c.DodgeReactionMs = previous
+                sync()
+                return false, called and err or accepted
+            end
+        end
+        c.DodgeReactionMs = value
+        sync()
+        return true
+    end
+    controls.DodgeReactionMs = section:AddSlider({
+        Name = "Dodge Reaction Interval", Min = 1, Max = 100,
+        Default = config().DodgeReactionMs, Decimals = 0, Suffix = " ms", NoConfig = true,
+        Tooltip = "Time between local threat checks, on the next available frame. Native attack and power events can wake checks sooner. Native Dodge cooldowns and state restrictions remain active.",
+        Callback = setOption,
+    })
+    controls.Sync = sync
+    sync()
+    return controls
+end
+]====],
 SkyCombatControls=[====[
 -- Sky Fighters Aura options. Creating controls never enables gameplay.
 return function(section, env, mode)
@@ -24464,6 +24642,7 @@ return function(section, env, mode)
     assert(mode == "aura", "Unknown Sky Fighters control group")
     local specs = {
         AuraRadius = { 3, 30, 10 }, AttackIntervalMs = { 220, 2000, 250 },
+        AuraReactionMs = { 1, 100, 5, true },
         TeamCheck = true, LineOfSight = true, AutoFace = true,
         AutoTiming = false, AdvancedPrediction = true,
     }
@@ -24473,6 +24652,7 @@ return function(section, env, mode)
     local function number(value, spec, fallback)
         local n = tonumber(value)
         if not n or n ~= n or math.abs(n) == math.huge then return fallback end
+        if spec[4] then n = math.floor(n + .5) end
         return math.clamp(n, spec[1], spec[2])
     end
     local function config()
@@ -24517,6 +24697,7 @@ return function(section, env, mode)
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")
+    slider("AuraReactionMs", "Aura Reaction Interval", " ms", 0, "Time between local target and timing checks, on the next available frame. Native attack events can wake checks sooner. The minimum attack interval and native cooldowns remain active.")
     slider("AttackIntervalMs", "Minimum Attack Interval", " ms", 0, "Minimum time between attack requests, including Auto Timing. Equipped styles keep their native cooldowns.")
     toggle("AutoTiming", "Auto Timing", "Wait until the target is expected inside your style's native attack box when the swing connects. Uses attack windup and relative movement; keeps the minimum attack interval and native cooldowns.")
     toggle("AdvancedPrediction", "Advanced Prediction", "Refine Auto Timing with bounded acceleration from recent movement samples, alongside relative velocity. Applies only while Auto Timing is on.")
@@ -24831,6 +25012,14 @@ local Run = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 local env = getgenv()
+local config = type(env.__ALLEN_SKY_COMBAT_CONFIG) == "table" and env.__ALLEN_SKY_COMBAT_CONFIG or {}
+local function reactionMs(value)
+    local number = tonumber(value)
+    if not number or number ~= number or number == math.huge or number == -math.huge then return end
+    return math.floor(math.clamp(number, 1, 100) + .5)
+end
+config.DodgeReactionMs = reactionMs(config.DodgeReactionMs) or 5
+env.__ALLEN_SKY_COMBAT_CONFIG = config
 local gameplay = RS.Modules.Gameplay
 local MODE = MATCH_MODE_LITERAL
 local States
@@ -24848,11 +25037,12 @@ if MODE == "bloodmoon" or MODE == "candy" then
 end
 local key = "__ALLEN_MATCH_" .. MODE
 if env[key] then env[key]:Destroy() end
-local S = {HubOnly = true, Enabled = false, Destroyed = false, Status = "Off", Actions = 0, Generation = 0, QTEEnabled = true, ItemDodgeEnabled = true}
+local S = {HubOnly = true, Enabled = false, Destroyed = false, Status = "Off", Actions = 0, Generation = 0, QTEEnabled = true, ItemDodgeEnabled = true, Config = config}
 S.DodgeRevision = 4
-local connections, markers, watches, threats = {}, {}, {}, {}
+local connections, markers, watches, threats, threatPlayers = {}, {}, {}, {}, {}
 local folder, dashHandler, powerThreats
-local nextScan, nextAction, nextSlow = 0, 0, 0
+local nextScan, nextAction, nextSlow, nextProfileScan = 0, 0, 0, 0
+local lastDodgeCheck
 local rewardBusy = false
 local qteCallbacks = {}
 local attemptedQtes = setmetatable({}, {__mode = "k"})
@@ -25049,6 +25239,7 @@ local function nativeDash()
 end
 
 local function scanThreats()
+    if not S.Enabled or S.Destroyed then return end
     local present = {}
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
@@ -25059,7 +25250,11 @@ local function scanThreats()
                 present[player] = animator
                 if not watches[player] or watches[player].Animator ~= animator then
                     if watches[player] then watches[player].Connection:Disconnect() end
+                    local generation = S.Generation
                     local function observeTrack(track)
+                        local watcher = watches[player]
+                        if not S.Enabled or S.Destroyed or S.Generation ~= generation or player.Character ~= character
+                            or not watcher or watcher.Animator ~= animator then return end
                         local id = track.Animation and track.Animation.AnimationId:match("%d+")
                         local candidate = resolveAttackProfile(character, id)
                         if candidate then
@@ -25085,6 +25280,60 @@ local function scanThreats()
             watches[player], threats[player] = nil, nil
         end
     end
+end
+
+local function clearThreatPlayer(player)
+    local entry = threatPlayers[player]
+    if entry then
+        if entry.Added then entry.Added:Disconnect() end
+        if entry.Removing then entry.Removing:Disconnect() end
+        if entry.Descendants then entry.Descendants:Disconnect() end
+        threatPlayers[player] = nil
+    end
+    local watcher = watches[player]
+    if watcher then watcher.Connection:Disconnect(); watches[player] = nil end
+    threats[player] = nil
+end
+
+local function prepareThreatWatching()
+    local generation = S.Generation
+    local function active()
+        return S.Enabled and not S.Destroyed and S.Generation == generation
+    end
+    local function watchPlayer(player, deferScan)
+        if player == LP or player.Parent ~= Players or not active() or threatPlayers[player] then return end
+        local entry = {}
+        threatPlayers[player] = entry
+        local function watchCharacter(character, deferCharacterScan)
+            if not active() or threatPlayers[player] ~= entry or player.Character ~= character then return end
+            if entry.Descendants then entry.Descendants:Disconnect() end
+            entry.Character = character
+            entry.Descendants = character.DescendantAdded:Connect(function(instance)
+                if active() and threatPlayers[player] == entry and player.Character == character and entry.Character == character
+                    and (instance:IsA("Humanoid") or instance:IsA("Animator")
+                        or instance.Name == "HumanoidRootPart" and instance:IsA("BasePart")) then
+                    scanThreats()
+                end
+            end)
+            if not deferCharacterScan then scanThreats() end
+        end
+        entry.Added = player.CharacterAdded:Connect(watchCharacter)
+        entry.Removing = player.CharacterRemoving:Connect(function(character)
+            if not active() or threatPlayers[player] ~= entry or entry.Character ~= character then return end
+            if entry.Descendants then entry.Descendants:Disconnect(); entry.Descendants = nil end
+            entry.Character = nil
+            local watcher = watches[player]
+            if watcher then watcher.Connection:Disconnect(); watches[player] = nil end
+            threats[player] = nil
+        end)
+        if player.Character then watchCharacter(player.Character, deferScan) end
+    end
+    connections[#connections + 1] = Players.PlayerAdded:Connect(watchPlayer)
+    connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
+        if active() then clearThreatPlayer(player) end
+    end)
+    for _, player in ipairs(Players:GetPlayers()) do watchPlayer(player, true) end
+    scanThreats()
 end
 
 local function reportedHitbox(cf, size)
@@ -25822,7 +26071,6 @@ end
 itemDodgeStep = function(now)
     local full = env.__ALLEN_MATCH_combat
     if full and full.Enabled then status("Full Auto Combat manages the dodge item"); return end
-    if now >= nextScan then nextScan = now + .4; scanThreats() end
     local character = LP.Character
     local humanoid, root = live(character)
     if not root then status("Dodge item waiting for character"); return end
@@ -25883,9 +26131,8 @@ local function combatStep(now)
     bindCombatCharacter(character, humanoid)
     observeOutcome(humanoid, now)
     local readyDodgeItem = usableDodgeItem(character, now)
-    if now >= nextScan then
-        nextScan = now + .4
-        scanThreats()
+    if now >= nextProfileScan then
+        nextProfileScan = now + .4
         local present = {}
         for _, p in ipairs(Players:GetPlayers()) do present[p.UserId or p.Name] = true end
         for id in pairs(brain.Profiles) do if not present[id] then brain.Profiles[id] = nil end end
@@ -26048,7 +26295,6 @@ local function defenseStep(now)
     if full and full.Enabled then status("Full Auto Combat controls defense"); return end
     local item = env.__ALLEN_MATCH_dodgeitem
     if item and item.Enabled then status("Auto Dodge controls defense"); return end
-    if now >= nextScan then nextScan = now + .5; scanThreats() end
     local character = LP.Character
     local humanoid, root = live(character)
     if not root or blocked(character) then status("Defense waiting for recovery"); return end
@@ -26172,6 +26418,7 @@ local function stop()
     if powerThreats then powerThreats:Destroy(); powerThreats = nil end
     for _, c in ipairs(connections) do c:Disconnect() end
     table.clear(connections)
+    for player in pairs(threatPlayers) do clearThreatPlayer(player) end
     for _, w in pairs(watches) do w.Connection:Disconnect() end
     table.clear(watches)
     table.clear(threats)
@@ -26184,6 +26431,16 @@ local function stop()
     local h, r = live(S.Moving)
     if h and S.Moving == LP.Character then h:MoveTo(r.Position) end
     S.Moving = nil
+    lastDodgeCheck, S.EffectiveCheckIntervalMs = nil, nil
+end
+
+function S:SetOption(name, value)
+    if name ~= "DodgeReactionMs" then return false, "Unknown Sky Fighters option" end
+    local milliseconds = reactionMs(value)
+    if not milliseconds then return false, "Expected a finite number" end
+    config.DodgeReactionMs = milliseconds
+    lastDodgeCheck, self.EffectiveCheckIntervalMs = nil, nil
+    return true
 end
 
 function S:SetEnabled(enabled)
@@ -26230,20 +26487,33 @@ function S:SetEnabled(enabled)
         if event and event:IsA("RemoteEvent") then
             connections[#connections + 1] = event.OnClientEvent:Connect(reportedHitbox)
         end
+        prepareThreatWatching()
     end
     prepareVisuals()
     status("Starting " .. MODE)
     local elapsed = 0
-    nextScan, nextSlow = 0, 0
+    nextScan, nextSlow, nextProfileScan = 0, 0, 0
     connections[#connections + 1] = Run.Heartbeat:Connect(function(dt)
         local frameMs = dt * 1000
         S.FrameMs = S.FrameMs and S.FrameMs * .9 + frameMs * .1 or frameMs
         elapsed += dt
-        if MODE ~= "combat" and MODE ~= "dodge" and MODE ~= "dodgeitem" and elapsed < (MODE == "qte" and 1/30 or .1) then return end
-        elapsed = 0
+        local defensive = MODE == "combat" or MODE == "dodge" or MODE == "dodgeitem"
+        local interval = defensive and config.DodgeReactionMs / 1000 or MODE == "qte" and 1/30 or .1
         local now = os.clock()
+        local checkDue = elapsed >= interval
+        local scanDue = defensive and now >= nextScan
+        -- Watcher attachment has its own 50 ms fallback, even at a slower decision setting.
+        -- Native animation callbacks and character-availability hooks still run immediately.
+        if not checkDue and not scanDue then return end
         local started = os.clock()
         local ok, err = pcall(function()
+            if scanDue then nextScan = now + .05; scanThreats() end
+            if not checkDue then return end
+            elapsed = 0
+            if defensive then
+                S.EffectiveCheckIntervalMs = lastDodgeCheck and (now - lastDodgeCheck) * 1000 or nil
+                lastDodgeCheck = now
+            end
             if MODE == "combat" then combatStep(now); if self.QTEEnabled then qteStep() end
             elseif MODE == "dodge" then defenseStep(now)
             elseif MODE == "dodgeitem" then itemDodgeStep(now)
@@ -26264,7 +26534,11 @@ function S:GetSnapshot()
     local full = MODE == "qte" and env.__ALLEN_MATCH_combat
     if full and full.Enabled and not full.Destroyed then return {Enabled = full.QTEEnabled, Status = "Managed by Full Auto Combat"} end
     local itemOwner = MODE == "dodgeitem" and env.__ALLEN_MATCH_combat
-    if itemOwner and itemOwner.Enabled and not itemOwner.Destroyed then return {Enabled = itemOwner.ItemDodgeEnabled, Status = "Managed by Full Auto Combat"} end
+    if itemOwner and itemOwner.Enabled and not itemOwner.Destroyed then
+        return {Enabled = itemOwner.ItemDodgeEnabled, Status = "Managed by Full Auto Combat",
+            DodgeReactionMs = config.DodgeReactionMs, EffectiveCheckIntervalMs = itemOwner.EffectiveCheckIntervalMs,
+            FrameMs = itemOwner.FrameMs}
+    end
     return {Enabled = self.Enabled, Status = self.Status, Actions = self.Actions,
         Decision = self.Decision, Target = self.TargetName, ObservedAttacks = self.ObservedAttacks,
         AttackRequests = self.AttackRequests, DashRequests = self.DashRequests, JumpRequests = self.JumpRequests,
@@ -26275,6 +26549,7 @@ function S:GetSnapshot()
         ItemRequests = self.ItemRequests, ItemAccepted = self.ItemAccepted, ItemDodged = self.ItemDodged,
         ItemMissed = self.ItemMissed, ItemStatus = self.ItemStatus,
         DodgeRevision = self.DodgeRevision, ThreatStatus = self.ThreatStatus, InstantChecks = self.InstantChecks,
+        DodgeReactionMs = config.DodgeReactionMs, EffectiveCheckIntervalMs = self.EffectiveCheckIntervalMs,
         PingMs = self.PingMs, FrameMs = self.FrameMs,
         DamageObserved = self.DamageObserved, MaxStepMs = self.MaxStepMs}
 end
@@ -30070,6 +30345,10 @@ do
             if feature.Id=="bfnf" then
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
                 hub.BFNFControls=attach(section,env)
+            end
+            if feature.Id=="match_dodgeitem" then
+                local attach=assert(loadstring(SOURCES.SkyDodgeControls,"AllenScripts/SkyDodgeControls"))()
+                hub.SkyDodgeControls=attach(section,env)
             end
             if feature.Id=="sky_aura" then
                 local attach=assert(loadstring(SOURCES.SkyCombatControls,"AllenScripts/SkyCombatControls"))()

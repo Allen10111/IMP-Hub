@@ -15,7 +15,7 @@ return function(mode, predictionFactory)
     local key = "__ALLEN_SKY_aura"
     if env[key] and type(env[key].Destroy) == "function" then env[key]:Destroy() end
     local ranges = {
-        AuraRadius = {10, 3, 30}, AttackIntervalMs = {250, 220, 2000},
+        AuraRadius = {10, 3, 30}, AttackIntervalMs = {250, 220, 2000}, AuraReactionMs = {5, 1, 100},
     }
     local booleans = {TeamCheck = true, LineOfSight = true, AutoFace = true,
         AutoTiming = false, AdvancedPrediction = true}
@@ -25,7 +25,11 @@ return function(mode, predictionFactory)
         local n = tonumber(value)
         return n and n == n and n ~= math.huge and n ~= -math.huge and n or nil
     end
-    for name, spec in pairs(ranges) do config[name] = math.clamp(number(config[name]) or spec[1], spec[2], spec[3]) end
+    for name, spec in pairs(ranges) do
+        local value = number(config[name]) or spec[1]
+        if name == "AuraReactionMs" then value = math.floor(value + .5) end
+        config[name] = math.clamp(value, spec[2], spec[3])
+    end
     for name, default in pairs(booleans) do if type(config[name]) ~= "boolean" then config[name] = default end end
     env.__ALLEN_SKY_COMBAT_CONFIG = config
     local state = {
@@ -33,6 +37,7 @@ return function(mode, predictionFactory)
         Status = "Off", Actions = 0, Targets = 0, Errors = 0,
     }
     local connections = {}
+    local characterConnections, toolConnections = {}, {}
     local heartbeat, pendingRelease, facing
     local facingUntil = 0
     local nextAttack, elapsed = 0, 0
@@ -40,7 +45,17 @@ return function(mode, predictionFactory)
     local predictor = type(predictionFactory) == "function" and predictionFactory() or nil
     local motionSamples = setmetatable({}, {__mode = "k"})
     local timingCache = {}
-    local pingMs, nextPing = 100, 0
+    local pingMs, nextPing, pingReady = 100, 0, false
+    local stepping, generation, queuedGeneration = false, 0, nil
+    local wake
+    local function disconnectCharacter()
+        for _, connection in ipairs(characterConnections) do connection:Disconnect() end
+        table.clear(characterConnections)
+        for tool, list in pairs(toolConnections) do
+            for _, connection in ipairs(list) do connection:Disconnect() end
+            toolConnections[tool] = nil
+        end
+    end
     local function clearPrediction()
         if predictor then predictor:Clear() end
         table.clear(motionSamples)
@@ -48,10 +63,11 @@ return function(mode, predictionFactory)
             for _, track in pairs(cache.Tracks) do pcall(track.Destroy, track) end
         end
         table.clear(timingCache)
-        state.EstimatedContactMs, state.PredictionFitted = nil, nil
+        state.EstimatedContactMs, state.EstimatedLatencyMs, state.PredictionFitted = nil, nil, nil
     end
     local function disconnect()
         if heartbeat then heartbeat:Disconnect(); heartbeat = nil end
+        disconnectCharacter()
         for _, connection in ipairs(connections) do connection:Disconnect() end
         table.clear(connections)
     end
@@ -199,6 +215,31 @@ return function(mode, predictionFactory)
         local result = count > 0 and total / count or 1
         return profile.Legacy and result > 0 and result or not profile.Legacy and math.max(.1, result) or nil
     end
+    local function updatePing(now)
+        if now < nextPing then return end
+        nextPing = now + .5
+        local ok, value = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+        local measured = ok and number(value)
+        local source = "Data Ping"
+        local failure = ok and "Invalid Data Ping value" or tostring(value)
+        if not measured or measured < 0 or measured > 1000 then
+            local fallbackOK, oneWay = pcall(function() return LP:GetNetworkPing() end)
+            oneWay = fallbackOK and number(oneWay)
+            measured = oneWay and oneWay >= 0 and oneWay <= .5 and oneWay * 2000 or nil
+            source = "Network ping estimate"
+        end
+        if measured then
+            pingMs = pingReady and pingMs * .7 + measured * .3 or measured
+            pingReady = true
+            state.LatencySource = source
+            if source == "Data Ping" then state.PingReadError = nil
+            else state.PingReadError = failure:sub(1, 160) end
+        else
+            state.LatencySource = pingReady and "Last measured ping" or "Default estimate"
+            state.PingReadError = failure:sub(1, 160)
+        end
+        state.PingMs = pingMs
+    end
     local function contactEnvelope(character, profile, now)
         local multiplier = swingMultiplier(character, profile)
         if not multiplier then return nil, "Invalid native swing multiplier" end
@@ -243,12 +284,6 @@ return function(mode, predictionFactory)
                 local speed = profile.Move == "Pole" and multiplier or .8 * multiplier
                 contacts[#contacts + 1] = contact / speed
             end
-        end
-        if now >= nextPing then
-            nextPing = now + 1
-            local ok, value = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
-            value = ok and number(value)
-            if value and value >= 0 and value <= 1000 then pingMs = pingMs * .7 + value * .3 end
         end
         -- Server-confirmed styles travel Begin -> Start -> Hit. Legacy Striker
         -- activates on the server, where its marker/timer resolves contact. These are bounded latency
@@ -391,6 +426,7 @@ return function(mode, predictionFactory)
             local n = number(value)
             if not n then return false, "Expected a finite number" end
             config[name] = math.clamp(n, spec[2], spec[3])
+            if name == "AuraReactionMs" then config[name] = math.floor(config[name] + .5) end
         elseif booleans[name] ~= nil then
             if type(value) ~= "boolean" then return false, "Expected a boolean" end
             config[name] = value
@@ -399,57 +435,130 @@ return function(mode, predictionFactory)
         else return false, "Unknown Sky Fighters option" end
         return true
     end
-    function state:Step(now)
-        if not self.Enabled or self.Destroyed then return end
+    local function stepBody(now)
         local native = getStates()
         local character = LP.Character
         local _, root = live(character)
         if not native or not root then
-            cleanup(); self.Status = not native and "Waiting for native combat state" or "Waiting for character"; return
+            cleanup(); state.Status = not native and "Waiting for native combat state" or "Waiting for character"; return
         end
         now = now or os.clock()
+        updatePing(now)
         if config.AutoTiming and predictor then
             table.clear(motionSamples)
             motionSamples[root] = predictor:Observe(root, now)
             for _, player in ipairs(Players:GetPlayers()) do
                 if player ~= LP then
                     local _, otherRoot = live(player.Character)
-                    if otherRoot then motionSamples[otherRoot] = predictor:Observe(otherRoot, now) end
+                    if otherRoot and (otherRoot.Position - root.Position).Magnitude <= config.AuraRadius + 8 then
+                        motionSamples[otherRoot] = predictor:Observe(otherRoot, now)
+                    end
                 end
             end
         end
         auraStep(now, character, root, native)
     end
+    function state:Step(now)
+        if not self.Enabled or self.Destroyed or stepping then return end
+        stepping = true
+        local ok, err = xpcall(function() stepBody(now) end, debug.traceback)
+        stepping = false
+        if not ok then error(err, 0) end
+    end
+    local function safeStep(now)
+        local ok, err = xpcall(function() state:Step(now) end, debug.traceback)
+        if not ok then
+            state.Errors += 1
+            state.LastError = tostring(err)
+            state:SetEnabled(false)
+            state.Status = "Stopped · " .. tostring(err):sub(1, 120)
+        end
+    end
+    wake = function()
+        if not state.Enabled or state.Destroyed or queuedGeneration == generation then return end
+        local current = generation
+        queuedGeneration = current
+        task.defer(function()
+            if generation ~= current then return end
+            queuedGeneration = nil
+            if state.Enabled and not state.Destroyed then safeStep(os.clock()) end
+        end)
+    end
+    local function bindCharacter(character)
+        disconnectCharacter()
+        if not character then return end
+        local function connect(signal, list)
+            if signal and type(signal.Connect) == "function" then list[#list + 1] = signal:Connect(wake) end
+        end
+        local function watchTool(tool)
+            if not tool:IsA("Tool") or toolConnections[tool] then return end
+            local list = {}
+            toolConnections[tool] = list
+            connect(tool:GetPropertyChangedSignal("Enabled"), list)
+            if type(tool.GetAttributeChangedSignal) == "function" then
+                for _, name in ipairs({"OnCooldown", "CombatRulesBlocked", "PowerId", "MoveId"}) do
+                    connect(tool:GetAttributeChangedSignal(name), list)
+                end
+            end
+            for _, name in ipairs({"HotbarActivated", "HotbarDeactivated"}) do
+                local event = tool:FindFirstChild(name)
+                if event and event:IsA("BindableEvent") then connect(event.Event, list) end
+            end
+        end
+        local function childAdded(child)
+            watchTool(child)
+            if child.Name == "States" then
+                connect(child.ChildAdded, characterConnections)
+                connect(child.ChildRemoved, characterConnections)
+                connect(child.DescendantAdded, characterConnections)
+                connect(child.DescendantRemoving, characterConnections)
+            end
+            wake()
+        end
+        characterConnections[#characterConnections + 1] = character.ChildAdded:Connect(childAdded)
+        characterConnections[#characterConnections + 1] = character.ChildRemoved:Connect(function(child)
+            local list = toolConnections[child]
+            if list then for _, connection in ipairs(list) do connection:Disconnect() end; toolConnections[child] = nil end
+            wake()
+        end)
+        connect(character.AttributeChanged, characterConnections)
+        for _, child in ipairs(character:GetChildren()) do childAdded(child) end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid then connect(humanoid.HealthChanged, characterConnections); connect(humanoid.Died, characterConnections) end
+    end
     function state:SetEnabled(enabled)
+        generation += 1
+        queuedGeneration = nil
         self.Enabled = false
         disconnect()
         cleanup()
-        elapsed, nextAttack = 0, 0
+        elapsed, nextAttack, nextPing = 0, 0, 0
         if enabled ~= true or self.Destroyed then self.Status = "Off"; return end
         self.Enabled, self.Status = true, "Starting " .. mode
-        local function characterChanged()
+        local function characterChanged(character)
             cleanup()
             nextAttack = 0
+            bindCharacter(character)
+            wake()
         end
         connections[#connections + 1] = LP.CharacterAdded:Connect(characterChanged)
-        connections[#connections + 1] = LP.CharacterRemoving:Connect(characterChanged)
+        connections[#connections + 1] = LP.CharacterRemoving:Connect(function()
+            cleanup(); disconnectCharacter(); nextAttack = 0
+        end)
+        bindCharacter(LP.Character)
         heartbeat = Run.Heartbeat:Connect(function(dt)
             elapsed += dt
-            if elapsed < (config.AutoTiming and 1 / 30 or .1) then return end
+            if elapsed < config.AuraReactionMs / 1000 then return end
             elapsed = 0
-            local ok, err = xpcall(function() self:Step(os.clock()) end, debug.traceback)
-            if not ok then
-                self.Errors += 1
-                self.LastError = tostring(err)
-                self:SetEnabled(false)
-                self.Status = "Stopped · " .. tostring(err):sub(1, 120)
-            end
+            safeStep(os.clock())
         end)
     end
     function state:GetSnapshot()
         return {Enabled = self.Enabled, Status = self.Status, Actions = self.Actions, Targets = self.Targets,
             Style = self.Style, LastError = self.LastError, Errors = self.Errors,
             AutoTiming = config.AutoTiming, AdvancedPrediction = config.AdvancedPrediction,
+            AuraReactionMs = config.AuraReactionMs, PingMs = self.PingMs,
+            LatencySource = self.LatencySource, PingReadError = self.PingReadError,
             EstimatedContactMs = self.EstimatedContactMs, EstimatedLatencyMs = self.EstimatedLatencyMs,
             PredictionFitted = self.PredictionFitted}
     end

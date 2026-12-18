@@ -4,6 +4,7 @@ return function(section, env, mode)
     assert(mode == "aura", "Unknown Sky Fighters control group")
     local specs = {
         AuraRadius = { 3, 30, 10 }, AttackIntervalMs = { 220, 2000, 250 },
+        AuraReactionMs = { 1, 100, 5, true },
         TeamCheck = true, LineOfSight = true, AutoFace = true,
         AutoTiming = false, AdvancedPrediction = true,
     }
@@ -13,6 +14,7 @@ return function(section, env, mode)
     local function number(value, spec, fallback)
         local n = tonumber(value)
         if not n or n ~= n or math.abs(n) == math.huge then return fallback end
+        if spec[4] then n = math.floor(n + .5) end
         return math.clamp(n, spec[1], spec[2])
     end
     local function config()
@@ -57,6 +59,7 @@ return function(section, env, mode)
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")
+    slider("AuraReactionMs", "Aura Reaction Interval", " ms", 0, "Time between local target and timing checks, on the next available frame. Native attack events can wake checks sooner. The minimum attack interval and native cooldowns remain active.")
     slider("AttackIntervalMs", "Minimum Attack Interval", " ms", 0, "Minimum time between attack requests, including Auto Timing. Equipped styles keep their native cooldowns.")
     toggle("AutoTiming", "Auto Timing", "Wait until the target is expected inside your style's native attack box when the swing connects. Uses attack windup and relative movement; keeps the minimum attack interval and native cooldowns.")
     toggle("AdvancedPrediction", "Advanced Prediction", "Refine Auto Timing with bounded acceleration from recent movement samples, alongside relative velocity. Applies only while Auto Timing is on.")

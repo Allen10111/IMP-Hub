@@ -156,6 +156,10 @@ do
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
                 hub.BFNFControls=attach(section,env)
             end
+            if feature.Id=="match_dodgeitem" then
+                local attach=assert(loadstring(SOURCES.SkyDodgeControls,"AllenScripts/SkyDodgeControls"))()
+                hub.SkyDodgeControls=attach(section,env)
+            end
             if feature.Id=="sky_aura" then
                 local attach=assert(loadstring(SOURCES.SkyCombatControls,"AllenScripts/SkyCombatControls"))()
                 hub.SkyCombatControls=hub.SkyCombatControls or {}
