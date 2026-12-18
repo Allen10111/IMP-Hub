@@ -39,6 +39,7 @@ do
         ExecuteOnTeleport=false,
     })
     hub.Interface=ui;hub.InterfaceLibrary=library
+    hub.ErrorNotifications=assert(loadstring(SOURCES.ErrorNotifications,"AllenScripts/ErrorNotifications"))()(hub,ui)
     ui.Gui.Name="AllenScriptsHub"
     ui.Gui.DisplayOrder=gui.DisplayOrder
     hub.Gui=ui.Gui
@@ -113,7 +114,7 @@ do
             if result.Enabled then
                 notify("Working · "..tostring(result.Status or "Enabled"),"success")
             else
-                notify("Could not start · "..tostring(result.Status or note or "Try again"),"error")
+                hub:ReportFeatureError(feature,"ASH-START-001",result.Status or note or "Could not start")
             end
         end)
     end
@@ -242,6 +243,13 @@ do
                 if not hub.Busy[entry.Feature.Id] then
                     local q=snapshot(entry.Feature)
                     entry.Control:Set(q.Enabled==true,true)
+                end
+            end
+            for _,feature in ipairs(features)do
+                if (feature.Section==gameName or feature.Section=="Universal")and not hub.Busy[feature.Id]then
+                    local ok,q=pcall(snapshot,feature)
+                    if not ok or type(q)~="table"then q={Enabled=false,SnapshotError=tostring(q)}end
+                    hub.ErrorNotifications:Observe(feature,q,localController(feature.Id,feature.Key))
                 end
             end
             task.wait(.35)

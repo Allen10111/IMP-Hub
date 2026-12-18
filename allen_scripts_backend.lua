@@ -1,5 +1,49 @@
 -- Allen Scripts Hub general hub. All features start OFF.
 local SOURCES={
+ErrorNotifications=[====[
+-- Report detected feature failures once per attempt, with bounded notification frequency.
+return function(hub,ui)
+ local seen,observed={},{}
+ local function attempt(feature)return(hub.FeatureAttempts or{})[feature.Id]or 0 end
+ local function notify(feature,code,message)
+  if hub.Destroyed then return end
+  local id=feature.Id or feature.Name or"hub"
+  local n=attempt(feature)
+  local old=seen[id]
+  local text=tostring(message)
+  if old and old.Attempt==n then
+   if old.Code==code and(old.Message==text or code=="ASH-START-001")then return end
+   if os.clock()-old.At<10 and not(code=="ASH-START-001"and old.Code=="ASH-START-003")then return end
+  end
+  seen[id]={Attempt=n,Code=code,Message=text,At=os.clock()}
+  pcall(function()ui:Notify({Title=(feature.Name or"Allen Scripts Hub").." · "..code,
+   Text=text:gsub("%s+"," "):sub(1,220),Type="error",Sound=false})end)
+ end
+ hub.OnFeatureError=notify
+ local reporter={}
+ function reporter:Observe(feature,q,current)
+  if hub.Destroyed or hub.Busy[feature.Id]then return end
+  local n=attempt(feature)
+  local recorded=(hub.FeatureErrors or{})[feature.Id]
+  if not q.Enabled and recorded and recorded.Attempt==n and recorded.Code:match("^ASH%-START")then return end
+  local message=q.SnapshotError or q.Error or q.LastError
+  if not message and type(current)=="table"then message=current.LastError or current.Error end
+  if message==""or message=="None"or message==false then message=nil end
+  if not message then
+   local status=tostring(q.Status or"")
+   local lower=status:lower()
+   if lower:match("^stopped")or lower:match("^error")or lower:match("^failed")then message=status end
+  end
+  if not message then observed[feature.Id]=nil;return end
+  local code=q.SnapshotError and"ASH-STATE-001"or"ASH-RUN-001"
+  local signature=tostring(n).."|"..code.."|"..tostring(message)
+  if observed[feature.Id]==signature then return end
+  observed[feature.Id]=signature
+  hub:ReportFeatureError(feature,code,message)
+ end
+ return reporter
+end
+]====],
 InkDashControls=[====[
 -- Ink Game Auto Dash frame timing. Uses the hub's normal saved config.
 return function(section,env,hub)
@@ -7021,12 +7065,26 @@ function Window:AddConfigsTab()
     task.delay(0.6, function()
         if Library.Window == self and not self._autoloaded then
             self._autoloaded = true
-            local loaded=Library:LoadAutomatic()
-            if not loaded then
-                local a=Library:GetAutoLoad()
-                if a then Library:LoadConfig(a) end
+            local called,loaded=pcall(Library.LoadAutomatic,Library)
+            local failure=not called and tostring(loaded)or Library.AutoSaveError
+            if called and not loaded and not failure then
+                local checked,a=pcall(Library.GetAutoLoad,Library)
+                if not checked then failure=tostring(a)
+                elseif a then
+                    local ok,applied,err=pcall(Library.LoadConfig,Library,a)
+                    if not ok then failure=tostring(applied)
+                    elseif not applied then failure=tostring(err or "Saved config could not be loaded")end
+                end
             end
-            Library:StartAutomatic(self)
+            if failure then
+                local code="ASH-CONFIG-001"
+                genv.__ALLEN_LAST_ERROR={Code=code,Feature="Config Auto Load",Message=tostring(failure),Time=os.time()}
+                warn("[Allen Scripts Hub]["..code.."] "..tostring(failure))
+                self:Notify({Title="Config Auto Load · "..code,Text=tostring(failure):sub(1,220),Type="error",Sound=false})
+                -- Retain the failed saved config rather than replacing it with defaults.
+            else
+                Library:StartAutomatic(self)
+            end
         end
     end)
     return tab
@@ -30022,6 +30080,21 @@ end
 if env.__ALLEN_GENERAL_HUB then env.__ALLEN_GENERAL_HUB:Destroy() end
 if env.__ALLEN_SCRIPTS_HUB then env.__ALLEN_SCRIPTS_HUB:Destroy() end
 local hub={Version="2026-11-27-r58",Destroyed=false,Connections={},Controllers={},Busy={},Rows={}}
+hub.FeatureAttempts,hub.FeatureErrors={},{}
+function hub:ReportFeatureError(feature,code,message)
+    if self.Destroyed then return end
+    local id=feature.Id or feature.Name or "hub"
+    message=tostring(message or "Unknown script error")
+    self.FeatureErrors[id]={Code=code,Message=message,Attempt=self.FeatureAttempts[id]or 0}
+    env.__ALLEN_LAST_ERROR={Code=code,Feature=feature.Name or id,Message=message,Time=os.time()}
+    warn("[Allen Scripts Hub]["..code.."]["..(feature.Name or id).."] "..message)
+    if self.OnFeatureError then
+        pcall(self.OnFeatureError,feature,code,message)
+    else
+        pcall(function()game:GetService("StarterGui"):SetCore("SendNotification",{
+            Title="Allen Scripts Hub · "..code,Text=(feature.Name or id)..": "..message:sub(1,160),Duration=10})end)
+    end
+end
 local INK,FF,ROSU,DUELS,MMM,SHINDO,BFNF,FNP,BLADE,UBG,HAJIME=7008097940,2404080894,3405992067,10766630653,2802559498,1511883870,2443177453,10258128048,4777817887,4730278139,10769763567
 if game.GameId==HAJIME then
     -- Clear a console left by the former automatic route; launching is explicit now.
@@ -30162,13 +30235,15 @@ local function snapshot(feature)
     if feature.Id=="ff" then
         if not ffFolder or not ffFolder.Parent then return {Enabled=false,Status="Not loaded"} end
         return {Enabled=ffFolder:GetAttribute("Enabled")==true,Status=ffFolder:GetAttribute("Status") or "Loading engine",
-            Hits=ffFolder:GetAttribute("Hits"),Ready=ffFolder:GetAttribute("Ready")}
+            Hits=ffFolder:GetAttribute("Hits"),Ready=ffFolder:GetAttribute("Ready"),Error=ffFolder:GetAttribute("Error")}
     end
     local current=localController(feature.Id,feature.Key)
     if not current then return {Enabled=false,Status="Not loaded"} end
     if type(current.GetSnapshot)=="function" then
         local ok,value=pcall(current.GetSnapshot,current)
-        if ok then value.Status=value.Status or value.LastReason or (value.Enabled and "On" or "Off");value.Hits=value.Hits or value.Presses;return value end
+        if ok and type(value)=="table" then value.Status=value.Status or value.LastReason or (value.Enabled and "On" or "Off");value.Hits=value.Hits or value.Presses;return value end
+        return {Enabled=current.Enabled==true,Status="Cannot read script state",
+            SnapshotError=ok and "Script returned an invalid status" or tostring(value)}
     end
     return {Enabled=current.Enabled==true,Status=current.Enabled and "On" or "Off"}
 end
@@ -30179,6 +30254,14 @@ local function change(feature)
     if feature.Unavailable then note="This script has not been completed.";return end
     if feature.Game and feature.Game~=game.GameId then note="Open "..feature.Section.." to use this feature.";return end
     hub.Busy[feature.Id]=true
+    hub.FeatureAttempts[feature.Id]=(hub.FeatureAttempts[feature.Id]or 0)+1
+    hub.FeatureErrors[feature.Id]=nil
+    local attempt=hub.FeatureAttempts[feature.Id]
+    task.delay(20,function()
+        if not hub.Destroyed and hub.Busy[feature.Id] and hub.FeatureAttempts[feature.Id]==attempt then
+            hub:ReportFeatureError(feature,"ASH-START-003","Still starting after 20 seconds. The script may be waiting for the game or a download.")
+        end
+    end)
     task.spawn(function()
         local ok,err=pcall(function()
             if feature.Id=="forsakenconsole" then
@@ -30247,11 +30330,15 @@ local function change(feature)
                 assert(current,"Feature did not initialize")
                 if hub.Destroyed then current:Destroy();return end
                 if current.Gui then current.Gui.Enabled=false end
-                current:SetEnabled(not snapshot(feature).Enabled)
+                local wanted=not snapshot(feature).Enabled
+                current:SetEnabled(wanted)
+                local result=snapshot(feature)
+                assert(not result.SnapshotError and (result.Enabled==true)==wanted,
+                    current.LastError or result.SnapshotError or result.Status or "Script did not reach the requested state")
             end
             note=feature.Name.." updated."
         end)
-        if not ok then note=tostring(err):sub(1,140);warn("[Allen Scripts Hub] "..tostring(err)) end
+        if not ok then note=tostring(err):sub(1,140);hub:ReportFeatureError(feature,"ASH-START-001",err) end
         hub.Busy[feature.Id]=nil
     end)
 end
@@ -30650,6 +30737,7 @@ do
         ExecuteOnTeleport=false,
     })
     hub.Interface=ui;hub.InterfaceLibrary=library
+    hub.ErrorNotifications=assert(loadstring(SOURCES.ErrorNotifications,"AllenScripts/ErrorNotifications"))()(hub,ui)
     ui.Gui.Name="AllenScriptsHub"
     ui.Gui.DisplayOrder=gui.DisplayOrder
     hub.Gui=ui.Gui
@@ -30724,7 +30812,7 @@ do
             if result.Enabled then
                 notify("Working · "..tostring(result.Status or "Enabled"),"success")
             else
-                notify("Could not start · "..tostring(result.Status or note or "Try again"),"error")
+                hub:ReportFeatureError(feature,"ASH-START-001",result.Status or note or "Could not start")
             end
         end)
     end
@@ -30848,6 +30936,13 @@ do
                 if not hub.Busy[entry.Feature.Id] then
                     local q=snapshot(entry.Feature)
                     entry.Control:Set(q.Enabled==true,true)
+                end
+            end
+            for _,feature in ipairs(features)do
+                if (feature.Section==gameName or feature.Section=="Universal")and not hub.Busy[feature.Id]then
+                    local ok,q=pcall(snapshot,feature)
+                    if not ok or type(q)~="table"then q={Enabled=false,SnapshotError=tostring(q)}end
+                    hub.ErrorNotifications:Observe(feature,q,localController(feature.Id,feature.Key))
                 end
             end
             task.wait(.35)

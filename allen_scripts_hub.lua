@@ -27,15 +27,41 @@ if loading then
 end
 local ticket={}
 env.__ALLEN_HUB_LOADING=ticket
+local stage="ASH-LOAD-001"
+local function loadError(code,message)
+ message=tostring(message)
+ env.__ALLEN_LAST_ERROR={Code=code,Feature="Auto Load",Message=message,Time=os.time()}
+ warn("[Allen Scripts Hub]["..code.."] "..message)
+ local function show()
+  return pcall(function()game:GetService("StarterGui"):SetCore("SendNotification",{
+   Title="Allen Scripts Hub · "..code,Text=message:gsub("%s+"," "):sub(1,180),Duration=12})end)
+ end
+ if not show()then
+  task.spawn(function()
+   for i=1,3 do task.wait(.5);if show()then break end end
+  end)
+ end
+end
+task.delay(25,function()
+ if env.__ALLEN_HUB_LOADING==ticket then
+  loadError("ASH-LOAD-004","Auto load is taking over 25 seconds. Check your connection and executor output.")
+ end
+end)
 local ok,result=xpcall(function()
+stage="ASH-LOAD-005"
 local old=env.__ALLEN_GENERAL_HUB
 if old and type(old.Destroy)=="function"then old:Destroy()end
+stage="ASH-LOAD-001"
 local path=routes[game.GameId]or"games/unsupported.lua"
 local source=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/"..path.."?build=r59&t="..tostring(os.time()))
+stage="ASH-LOAD-002"
 local run,err=loadstring(source,"AllenScripts/AutoDetect")
 assert(run,err)
-return run()
+stage="ASH-LOAD-003"
+local app=run()
+assert(app~=nil or env.__ALLEN_GENERAL_HUB,"Auto load finished without creating the hub")
+return app or env.__ALLEN_GENERAL_HUB
 end,debug.traceback)
 if env.__ALLEN_HUB_LOADING==ticket then env.__ALLEN_HUB_LOADING=nil end
-if not ok then error(result,0)end
+if not ok then loadError(stage,result);error("["..stage.."] "..tostring(result),0)end
 return result

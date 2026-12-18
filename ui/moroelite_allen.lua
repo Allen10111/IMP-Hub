@@ -6703,12 +6703,26 @@ function Window:AddConfigsTab()
     task.delay(0.6, function()
         if Library.Window == self and not self._autoloaded then
             self._autoloaded = true
-            local loaded=Library:LoadAutomatic()
-            if not loaded then
-                local a=Library:GetAutoLoad()
-                if a then Library:LoadConfig(a) end
+            local called,loaded=pcall(Library.LoadAutomatic,Library)
+            local failure=not called and tostring(loaded)or Library.AutoSaveError
+            if called and not loaded and not failure then
+                local checked,a=pcall(Library.GetAutoLoad,Library)
+                if not checked then failure=tostring(a)
+                elseif a then
+                    local ok,applied,err=pcall(Library.LoadConfig,Library,a)
+                    if not ok then failure=tostring(applied)
+                    elseif not applied then failure=tostring(err or "Saved config could not be loaded")end
+                end
             end
-            Library:StartAutomatic(self)
+            if failure then
+                local code="ASH-CONFIG-001"
+                genv.__ALLEN_LAST_ERROR={Code=code,Feature="Config Auto Load",Message=tostring(failure),Time=os.time()}
+                warn("[Allen Scripts Hub]["..code.."] "..tostring(failure))
+                self:Notify({Title="Config Auto Load · "..code,Text=tostring(failure):sub(1,220),Type="error",Sound=false})
+                -- Retain the failed saved config rather than replacing it with defaults.
+            else
+                Library:StartAutomatic(self)
+            end
         end
     end)
     return tab
