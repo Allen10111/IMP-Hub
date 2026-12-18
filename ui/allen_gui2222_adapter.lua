@@ -137,17 +137,17 @@ do
                     Callback=function()activate(feature)end})
             else
                 local control=section:AddToggle({Name=feature.Name,Description=feature.Subtitle,
-                    Tooltip=feature.Section.." · "..(feature.Subtitle or ""),Default=false,NoConfig=true,NoFastMenu=true,
-                    Callback=function()activate(feature)end})
+                    Tooltip=feature.Section.." · "..(feature.Subtitle or ""),Default=false,Flag="Allen.Feature."..feature.Id,NoFastMenu=true,
+                    Callback=function(value) task.spawn(function() while hub.Busy[feature.Id] and not hub.Destroyed do task.wait(.05) end; if not hub.Destroyed and snapshot(feature).Enabled~=(value==true) then activate(feature) end end) end})
                 controls[#controls+1]={Feature=feature,Control=control}
             end
             if feature.Id=="silentaim" then
-                section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",NoConfig=true,
+                section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",Flag="Allen.SilentAim.FOV",
                     Callback=function(v)env.__ALLEN_SILENT_AIM_RADIUS=v end})
             end
             if feature.Id=="bfnf" then
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
-                hub.BFNFControls=attach(section,env)
+                hub.BFNFControls=attach(section,env,library)
             end
             if feature.Id=="match_dodgeitem" then
                 local attach=assert(loadstring(SOURCES.SkyDodgeControls,"AllenScripts/SkyDodgeControls"))()

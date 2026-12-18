@@ -1,5 +1,5 @@
 -- Basically FNF playback controls. Options remain available before Auto Play starts.
-return function(section, env)
+return function(section, env, library)
     local presets = {
         Legit = { Accuracy = 95, MissChance = 3 },
         Blatant = { Accuracy = 100, MissChance = 0 },
@@ -68,6 +68,15 @@ return function(section, env)
         Tooltip = "Chance to intentionally skip each new note. 0% skips none; 100% skips every note. Skipped holds miss their head too.",
         Callback = function(value) setOption("MissChance", value) end,
     })
+    if library then
+        library:RegisterFunction("Allen.BFNF.Options", function()
+            local c=config(); return {Mode=c.Mode,Accuracy=c.Accuracy,MissChance=c.MissChance}
+        end, function(data)
+            if type(data)~="table" or (not presets[data.Mode] and data.Mode~="Custom") then return end
+            setMode(data.Mode)
+            if data.Mode=="Custom" then setOption("Accuracy",data.Accuracy);setOption("MissChance",data.MissChance) end
+        end)
+    end
     sync()
     return controls
 end

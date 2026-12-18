@@ -38,7 +38,7 @@ return function(app, library, root)
     local function setting(target, key, name, description)
         local spec = app.Schema[key]
         local cfg = {Name = name, Description = description, Tooltip = description,
-            Default = app.Config[key], NoConfig = true, NoFastMenu = true}
+            Default = app.Config[key], Flag = "Allen.Fearless.Option." .. key, NoFastMenu = true}
         cfg.Callback = function(value)
             local ok, err = app:Set(key, value)
             if not ok then ui:Notify({Title = name, Text = tostring(err), Type = "warning", Sound = false}) end
@@ -64,7 +64,7 @@ return function(app, library, root)
     local function feature(target, key, name, description)
         local control
         control = target:AddToggle({Name = name, Description = description, Default = false,
-            NoConfig = true, NoFastMenu = true, Callback = function(value)
+            Flag = "Allen.Fearless.Feature." .. key, NoFastMenu = true, Callback = function(value)
                 local ok, err = app:SetEnabled(key, value)
                 if not ok then
                     control:Set(false, true)

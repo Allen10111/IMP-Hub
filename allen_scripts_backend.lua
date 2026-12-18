@@ -1998,6 +1998,12 @@ end
 
 function Library:_Register(flag, getter, setter)
     self.Flags[flag] = { Get = getter, Set = setter }
+    local pending=self._PendingConfig
+    if pending and pending[flag]~=nil then
+        local value=pending[flag];pending[flag]=nil
+        local ok,err=pcall(setter,decode(value))
+        if not ok then warn("[MoroElite] config "..flag..": "..tostring(err)) end
+    end
 end
 local function uniqueFlag(base)
     local f, i = base, 2
@@ -2020,13 +2026,24 @@ end
 
 function Library:ApplyConfig(data)
     if type(data) ~= "table" then return false end
-    for flag, v in pairs(data) do
-        local e = self.Flags[flag]
-        if e then
-            local ok, err = pcall(e.Set, decode(v))
-            if not ok then warn("[MoroElite] config '" .. flag .. "': " .. tostring(err)) end
-        end
+    self._PendingConfig={}
+    local flags={}
+    for flag in pairs(data) do if type(flag)=="string" then flags[#flags+1]=flag end end
+    table.sort(flags,function(a,b)
+        local af=a:find("Feature.",1,true)~=nil or a=="Allen.Universal.Enabled"
+        local bf=b:find("Feature.",1,true)~=nil or b=="Allen.Universal.Enabled"
+        if af~=bf then return not af end
+        return a<b
+    end)
+    local errors={}
+    for _,flag in ipairs(flags) do
+        local entry=self.Flags[flag]
+        if entry then
+            local ok,err=pcall(entry.Set,decode(data[flag]))
+            if not ok then errors[#errors+1]=flag..": "..tostring(err) end
+        else self._PendingConfig[flag]=data[flag] end
     end
+    if #errors>0 then return false,table.concat(errors,"; ") end
     return true
 end
 
@@ -7907,7 +7924,7 @@ return state
 ]====],
 BFNFControls=[====[
 -- Basically FNF playback controls. Options remain available before Auto Play starts.
-return function(section, env)
+return function(section, env, library)
     local presets = {
         Legit = { Accuracy = 95, MissChance = 3 },
         Blatant = { Accuracy = 100, MissChance = 0 },
@@ -7976,10 +7993,18 @@ return function(section, env)
         Tooltip = "Chance to intentionally skip each new note. 0% skips none; 100% skips every note. Skipped holds miss their head too.",
         Callback = function(value) setOption("MissChance", value) end,
     })
+    if library then
+        library:RegisterFunction("Allen.BFNF.Options", function()
+            local c=config(); return {Mode=c.Mode,Accuracy=c.Accuracy,MissChance=c.MissChance}
+        end, function(data)
+            if type(data)~="table" or (not presets[data.Mode] and data.Mode~="Custom") then return end
+            setMode(data.Mode)
+            if data.Mode=="Custom" then setOption("Accuracy",data.Accuracy);setOption("MissChance",data.MissChance) end
+        end)
+    end
     sync()
     return controls
 end
-
 ]====],
 BFNF=[====[
 -- Allen Scripts Hub: Basically FNF: Remix. Native lane input, hub controls only.
@@ -24626,7 +24651,7 @@ return function(section, env)
     end
     controls.DodgeReactionMs = section:AddSlider({
         Name = "Dodge Reaction Interval", Min = 1, Max = 100,
-        Default = config().DodgeReactionMs, Decimals = 0, Suffix = " ms", NoConfig = true,
+        Default = config().DodgeReactionMs, Decimals = 0, Suffix = " ms", Flag = "Allen.Sky." .. "DodgeReactionMs",
         Tooltip = "Time between local threat checks, on the next available frame. Native attack and power events can wake checks sooner. Native Dodge cooldowns and state restrictions remain active.",
         Callback = setOption,
     })
@@ -24688,12 +24713,12 @@ return function(section, env, mode)
     local function slider(key, name, suffix, decimals, tooltip)
         local spec = specs[key]
         controls[key] = section:AddSlider({ Name = name, Min = spec[1], Max = spec[2],
-            Default = initial[key], Decimals = decimals, Suffix = suffix, NoConfig = true,
+            Default = initial[key], Decimals = decimals, Suffix = suffix, Flag = "Allen.Sky." .. key,
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     local function toggle(key, name, tooltip)
         -- The library defers callbacks for true defaults; initialize silently below instead.
-        controls[key] = section:AddToggle({ Name = name, Default = false, NoConfig = true, NoFastMenu = true,
+        controls[key] = section:AddToggle({ Name = name, Default = false, Flag = "Allen.Sky." .. key, NoFastMenu = true,
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")
@@ -30247,8 +30272,26 @@ end)
 print("[Allen Scripts Hub] Black tabbed hub loaded; features OFF.")
 
 
+
 -- Allen Scripts Hub presentation adapter for MoroElite (GUI2222).
 do
+    -- Games with their own interface launch directly without a hub menu.
+    local dedicated
+    for _,feature in ipairs(features)do
+        if feature.Action and feature.Game==game.GameId then dedicated=feature;break end
+    end
+    if dedicated then
+        gui.Enabled=false;window.Visible=false
+        change(dedicated)
+        hub.AutoDetectedGame=dedicated.Section
+        task.spawn(function()
+            while not hub.Destroyed and hub.Busy[dedicated.Id]do task.wait(.1)end
+            if not hub.Destroyed and not snapshot(dedicated).Enabled then
+                warn("[Allen Scripts Hub] "..tostring(note))
+            end
+        end)
+        return hub
+    end
     local libraryFactory, libraryError=loadstring(SOURCES.AllenInterface,"AllenScripts/MoroElite")
     assert(libraryFactory,libraryError)
     local library=libraryFactory()
@@ -30257,7 +30300,7 @@ do
     local ui=library:CreateWindow({
         Title="Allen Scripts Hub",Subtitle="Allen10111 · "..gameName,
         Logo=false,Art=false,MenuArt=false,OpenControl="Button",
-        ToggleKey=Enum.KeyCode.RightShift,TopButtons={},
+        ToggleKey=Enum.KeyCode.RightShift,TopButtons={"bell","settings"},
         LoaderSound=false,NotifySound=false,Blur=false,
         TeleportUrl="https://raw.githubusercontent.com/Allen10111/allen-scripts/main/allen_scripts_hub.lua",
         ExecuteOnTeleport=false,
@@ -30282,9 +30325,9 @@ do
         if not hub.Destroyed then originalDestroy(hub) end
     end)
     local sections,tabs,controls={},{},{}
-    local seen={}
+    local names,seen={},{}
     local function addName(name)
-        if name then seen[name]=true end
+        if name and not seen[name] then seen[name]=true;names[#names+1]=name end
     end
     addName(gameName~="Other experience" and gameName or nil)
     addName("Universal")
@@ -30293,6 +30336,10 @@ do
         Utility="wrench",Rhythm="music",Aim="crosshair",Forsaken="library",
         ["Hajime Rising"]="flame"}
     local function group(feature)
+        if feature.Id:find("^hns_")then return "Hide & Seek" end
+        if feature.Id=="inkrope" or feature.Id:find("^rope_")then return "Jump Rope" end
+        if feature.Id=="inktug"then return "Tug of War" end
+        if feature.Id=="inkqte"then return "Auto QTE" end
         if feature.Id=="inkrlgl" or feature.Id=="inkinjuries" then return "Red Light" end
         if feature.Id:find("^dalgona")then return "Dalgona" end
         if feature.Id:find("^glass")then return "Glass Bridge" end
@@ -30311,40 +30358,70 @@ do
         end
         change(feature)
     end
-    local selected=seen[gameName] and gameName or "Universal"
-    local settingsReady=false
-    local function buildGame(name)
-        selected=name
-        if tabs[name] then ui:SelectTab(tabs[name]);return end
-        local tab=ui:CreateTab({Name=name,Icon=name=="Universal" and "globe" or "gamepad-2"})
-        tabs[name]=tab
+    local function activateDalgona(feature)
+        if hub.Destroyed then return end
+        local function notify(text,kind)
+            if not hub.Destroyed then
+                ui:Notify({Title=feature.Name,Text=text,Type=kind,Sound=false})
+            end
+        end
+        if unavailable(feature) then notify("Unavailable in this experience","warning");return end
+        if hub.Busy[feature.Id] then notify("Starting, please wait…","info");return end
+        local q=snapshot(feature)
+        if q.Enabled then notify("Already working · "..tostring(q.Status or "Enabled"),"success");return end
+        change(feature)
+        notify("Starting…","info")
+        task.spawn(function()
+            local deadline=os.clock()+20
+            while not hub.Destroyed and hub.Busy[feature.Id] and os.clock()<deadline do task.wait(.05) end
+            if hub.Destroyed then return end
+            if hub.Busy[feature.Id] then notify("Still loading; try again shortly","warning");return end
+            local result=snapshot(feature)
+            if result.Enabled then
+                notify("Working · "..tostring(result.Status or "Enabled"),"success")
+            else
+                notify("Could not start · "..tostring(result.Status or note or "Try again"),"error")
+            end
+        end)
+    end
+    local supported=false
+    for _,feature in ipairs(features)do
+        if feature.Section==gameName and not feature.Action then supported=true;break end
+    end
+    hub.AutoDetectedGame=supported and gameName or nil
+    if supported then
         local groups={}
-        for _,feature in ipairs(features)do if feature.Section==name then
-            local key=group(feature)
+        for _,feature in ipairs(features)do if feature.Section==gameName or feature.Section=="Universal" then
+            local key=feature.Section=="Universal" and "Utility" or group(feature)
             if not groups[key] then
-                local page=tab:SubTab({Name=key,Icon=icons[key] or "layout-grid"})
+                local page=ui:CreateTab({Name=key,Icon=icons[key] or "layout-grid"})
+                tabs[key]=page
                 page.RightCol.Frame.Visible=false
                 page.LeftCol.Frame.Size=UDim2.new(1,0,0,0)
                 groups[key]=page:Column("left"):CreateSection({Name=key,Icon=icons[key] or "sliders-horizontal"})
             end
             local section=groups[key]
-            if feature.Action then
+            if key=="Dalgona" then
+                section:AddButton({Name=feature.Name,Description=feature.Subtitle,
+                    Tooltip="Start "..feature.Name,NoConfig=true,
+                    Callback=function()activateDalgona(feature)end})
+            elseif feature.Action then
                 section:AddButton({Name=feature.Name,Description=feature.Subtitle,
                     Tooltip="Launch or re-execute "..feature.Name,NoConfig=true,
                     Callback=function()activate(feature)end})
             else
                 local control=section:AddToggle({Name=feature.Name,Description=feature.Subtitle,
-                    Tooltip=feature.Section.." · "..(feature.Subtitle or ""),Default=false,NoConfig=true,NoFastMenu=true,
-                    Callback=function()activate(feature)end})
+                    Tooltip=feature.Section.." · "..(feature.Subtitle or ""),Default=false,Flag="Allen.Feature."..feature.Id,NoFastMenu=true,
+                    Callback=function(value) task.spawn(function() while hub.Busy[feature.Id] and not hub.Destroyed do task.wait(.05) end; if not hub.Destroyed and snapshot(feature).Enabled~=(value==true) then activate(feature) end end) end})
                 controls[#controls+1]={Feature=feature,Control=control}
             end
             if feature.Id=="silentaim" then
-                section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",NoConfig=true,
+                section:AddSlider({Name="Silent Aim FOV",Min=50,Max=350,Default=150,Suffix=" px",Flag="Allen.SilentAim.FOV",
                     Callback=function(v)env.__ALLEN_SILENT_AIM_RADIUS=v end})
             end
             if feature.Id=="bfnf" then
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
-                hub.BFNFControls=attach(section,env)
+                hub.BFNFControls=attach(section,env,library)
             end
             if feature.Id=="match_dodgeitem" then
                 local attach=assert(loadstring(SOURCES.SkyDodgeControls,"AllenScripts/SkyDodgeControls"))()
@@ -30356,9 +30433,46 @@ do
                 hub.SkyCombatControls[feature.Mode]=attach(section,env,feature.Mode)
             end
         end end
-        sections[name]=groups
-        if not settingsReady then settingsReady=true;ui:AddSettingsTab()end
-        ui:SelectTab(tab)
+
+        sections[gameName]=groups
+        ui:AddSettingsTab()
+    else
+        local tab=ui:CreateTab({Name="Unsupported Game",Icon="info"})
+        tabs.Unsupported=tab
+        tab.RightCol.Frame.Visible=false;tab.LeftCol.Frame.Size=UDim2.new(1,0,0,0)
+        local message=tab:Column("left"):CreateSection({Name="Allen Scripts Hub"})
+        message:AddLabel("This game is not supported yet.")
+    end
+
+    -- Universal controls stay available even when the experience has no game-specific page.
+    do
+        local ok,result=pcall(function()
+            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
+            if hub.Destroyed then return end
+            return assert(loadstring(code,"AllenScripts/Universal"))()(ui,library)
+        end)
+        if ok and result then hub.Universal=result;tabs.Universal=result.Tab
+        elseif not ok and not hub.Destroyed then
+            ui:Notify({Title="Universal",Text="Could not load the Universal tab. Re-execute to retry.",Type="warning",Sound=false})
+            warn("[Allen Scripts Hub Universal] "..tostring(result))
+        end
+    end
+    -- Shared opt-in Script Users tab; loaded for every supported game UI.
+    do
+        local closed=false
+        library:OnUnload(function()closed=true end)
+        task.spawn(function()
+            local ok,err=pcall(function()
+                local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/script_users.lua?t="..tostring(os.time()))
+                if closed then return end
+                local attach=assert(loadstring(code,"AllenScripts/ScriptUsers"))()
+                attach(ui,library)
+            end)
+            if not ok and not closed then
+                ui:Notify({Title="Script Users",Text="Could not load the online panel. Re-execute to retry.",Type="warning",Sound=false})
+                warn("[Allen Scripts Hub presence] "..tostring(err))
+            end
+        end)
     end
     local profile=ui:GetProfileTab():Column("right"):CreateSection({Name="Allen Scripts Hub",Icon="sparkles"})
     profile:AddLabel("Allen Scripts Hub · Allen10111")
@@ -30367,13 +30481,14 @@ do
     profile:AddStat({Name="Hub status",Get=function()return note~="" and note or "Ready"end})
     profile:AddButton({Name="Unload Allen Scripts Hub",NoConfig=true,Callback=function()hub:Destroy()end})
     library.Folder="AllenScriptsUI"
+    ui.Watermark.Visible=true
     hub.InterfaceControls=controls
-    hub.SelectGame=function(_,name)if seen[name]then buildGame(name)end end
-    hub.SelectTab=function(_,name)
-        local tab=tabs[selected]
-        if tab and tab:GetSubTab(name) then tab:SelectSub(tab:GetSubTab(name))end
-    end
-    buildGame(selected)
+    hub.GameTabs=tabs
+    hub.SelectGame=function()return false end
+    hub.SelectTab=function(_,name)if tabs[name]then ui:SelectTab(tabs[name])end end
+    local first=tabs.Combat or tabs.Movement or tabs["Red Light"] or tabs.Universal
+    if not first then for _,tab in pairs(tabs)do first=tab;break end end
+    if first then ui:SelectTab(first)end
     task.spawn(function()
         while not hub.Destroyed do
             for _,entry in ipairs(controls)do
@@ -30384,6 +30499,4 @@ do
         end
     end)
 end
-
 return hub
-

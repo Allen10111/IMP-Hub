@@ -47,7 +47,7 @@ return function(section, env)
     end
     controls.DodgeReactionMs = section:AddSlider({
         Name = "Dodge Reaction Interval", Min = 1, Max = 100,
-        Default = config().DodgeReactionMs, Decimals = 0, Suffix = " ms", NoConfig = true,
+        Default = config().DodgeReactionMs, Decimals = 0, Suffix = " ms", Flag = "Allen.Sky." .. "DodgeReactionMs",
         Tooltip = "Time between local threat checks, on the next available frame. Native attack and power events can wake checks sooner. Native Dodge cooldowns and state restrictions remain active.",
         Callback = setOption,
     })

@@ -99,7 +99,7 @@ return function(app,gameName,providedLibrary)
  end
  for _,spec in ipairs(specs)do
   local target=section(spec.Tab,spec.Section)
-  local cfg={Name=spec.Label,Description=spec.Description,NoConfig=true,NoFastMenu=true}
+  local cfg={Name=spec.Label,Description=spec.Description,Flag="Allen.Dedicated."..tostring(spec.Key),NoConfig=spec.Callback~=nil,NoFastMenu=true}
   cfg.Callback=function(value)set(spec.Key,value)end
   local control
   if spec.Kind=="toggle"then

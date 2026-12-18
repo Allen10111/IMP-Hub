@@ -50,12 +50,12 @@ return function(section, env, mode)
     local function slider(key, name, suffix, decimals, tooltip)
         local spec = specs[key]
         controls[key] = section:AddSlider({ Name = name, Min = spec[1], Max = spec[2],
-            Default = initial[key], Decimals = decimals, Suffix = suffix, NoConfig = true,
+            Default = initial[key], Decimals = decimals, Suffix = suffix, Flag = "Allen.Sky." .. key,
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     local function toggle(key, name, tooltip)
         -- The library defers callbacks for true defaults; initialize silently below instead.
-        controls[key] = section:AddToggle({ Name = name, Default = false, NoConfig = true, NoFastMenu = true,
+        controls[key] = section:AddToggle({ Name = name, Default = false, Flag = "Allen.Sky." .. key, NoFastMenu = true,
             Tooltip = tooltip, Callback = function(value) setOption(key, value) end })
     end
     slider("AuraRadius", "Aura Radius", " studs", 1, "Looks for nearby opponents. Each style keeps its native attack box and server hit validation.")

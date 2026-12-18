@@ -1995,6 +1995,12 @@ end
 
 function Library:_Register(flag, getter, setter)
     self.Flags[flag] = { Get = getter, Set = setter }
+    local pending=self._PendingConfig
+    if pending and pending[flag]~=nil then
+        local value=pending[flag];pending[flag]=nil
+        local ok,err=pcall(setter,decode(value))
+        if not ok then warn("[MoroElite] config "..flag..": "..tostring(err)) end
+    end
 end
 local function uniqueFlag(base)
     local f, i = base, 2
@@ -2017,13 +2023,24 @@ end
 
 function Library:ApplyConfig(data)
     if type(data) ~= "table" then return false end
-    for flag, v in pairs(data) do
-        local e = self.Flags[flag]
-        if e then
-            local ok, err = pcall(e.Set, decode(v))
-            if not ok then warn("[MoroElite] config '" .. flag .. "': " .. tostring(err)) end
-        end
+    self._PendingConfig={}
+    local flags={}
+    for flag in pairs(data) do if type(flag)=="string" then flags[#flags+1]=flag end end
+    table.sort(flags,function(a,b)
+        local af=a:find("Feature.",1,true)~=nil or a=="Allen.Universal.Enabled"
+        local bf=b:find("Feature.",1,true)~=nil or b=="Allen.Universal.Enabled"
+        if af~=bf then return not af end
+        return a<b
+    end)
+    local errors={}
+    for _,flag in ipairs(flags) do
+        local entry=self.Flags[flag]
+        if entry then
+            local ok,err=pcall(entry.Set,decode(data[flag]))
+            if not ok then errors[#errors+1]=flag..": "..tostring(err) end
+        else self._PendingConfig[flag]=data[flag] end
     end
+    if #errors>0 then return false,table.concat(errors,"; ") end
     return true
 end
 

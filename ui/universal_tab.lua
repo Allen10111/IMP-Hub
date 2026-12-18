@@ -28,14 +28,14 @@ return function(ui, library, providedController)
     state.Toggle = section:AddToggle({
         Name = "Sword Flick", Description = "Shift lock only: character + camera left, right, then centre on activation.",
         Tooltip = "Any equipped Tool, including custom-named swords. Requires third-person shift lock; stops when unlocked, unequipped or OFF.",
-        Default = false, NoConfig = true, NoFastMenu = true,
+        Default = false, Flag = "Allen.Universal.Enabled", NoFastMenu = true,
         Callback = function(value)
             if not state.Destroyed then controller:SetEnabled(value) end
         end,
     })
     state.DurationSlider = section:AddSlider({
         Name = "Flick Duration", Min = 1, Max = 2000, Default = controller.DurationMs,
-        Decimals = 0, Suffix = " ms", NoConfig = true,
+        Decimals = 0, Suffix = " ms", Flag = "Allen.Universal.DurationMs",
         Tooltip = "Requested total time for left, right, then centre. Lower is faster; very short values are frame-rate limited. Default: 240 ms.",
         Callback = function(value)
             if not state.Destroyed then controller:SetDurationMs(value) end
@@ -43,7 +43,7 @@ return function(ui, library, providedController)
     })
     state.AngleSlider = section:AddSlider({
         Name = "Flick Angle", Min = 1, Max = 180, Default = controller.Angle,
-        Decimals = 0, Suffix = "°", NoConfig = true,
+        Decimals = 0, Suffix = "°", Flag = "Allen.Universal.Angle",
         Tooltip = "Degrees to each side of the starting heading. Applies to the next activation.",
         Callback = function(value)
             if not state.Destroyed then controller:SetAngle(value) end
