@@ -137,6 +137,10 @@ Library.Accents = {
 
 local function initState()
     Library.Flags = {}
+    Library._PendingConfig = {}
+    Library._AutomaticJSON = nil
+    Library.AutoSaveError = nil
+    Library.AutoSaved, Library.AutoLoaded, Library.AutomaticEnabled = false, false, false
     Library.Window = nil
     Library._Binds = {}
     Library._Conns = {}
@@ -2014,6 +2018,7 @@ Library.RegisterConfig = Library.RegisterFunction
 
 function Library:GetConfig()
     local out = {}
+    for flag,value in pairs(self._PendingConfig or {}) do out[flag]=value end
     for flag, e in pairs(self.Flags) do
         local ok, v = pcall(e.Get)
         if ok and v ~= nil then out[flag] = v end
@@ -2042,6 +2047,40 @@ function Library:ApplyConfig(data)
     end
     if #errors>0 then return false,table.concat(errors,"; ") end
     return true
+end
+
+-- Last-used settings are shared across places in the same experience.
+function Library:_AutomaticPath()
+    return self.Folder .. "/Autosave/" .. tostring(game.GameId ~= 0 and game.GameId or game.PlaceId) .. ".json"
+end
+function Library:SaveAutomatic()
+    local ok,json=pcall(function() return HttpService:JSONEncode(encode(self:GetConfig())) end)
+    if not ok then self.AutoSaveError=tostring(json);return false,self.AutoSaveError end
+    if json==self._AutomaticJSON then return true end
+    FS.mkdirs(self.Folder.."/Autosave")
+    if not FS.write(self:_AutomaticPath(),json) then self.AutoSaveError="writefile failed";return false,self.AutoSaveError end
+    self._AutomaticJSON=json;self.AutoSaveError=nil;self.AutoSaved=true
+    return true
+end
+function Library:LoadAutomatic()
+    local raw=FS.read(self:_AutomaticPath())
+    if not raw then return false end
+    local ok,data=pcall(HttpService.JSONDecode,HttpService,raw)
+    if not ok or type(data)~="table" then self.AutoSaveError="Invalid automatic config";return false end
+    local applied,err=self:ApplyConfig(data)
+    self.AutoSaveError=err;self.AutoLoaded=applied==true
+    return applied,err
+end
+function Library:StartAutomatic(window)
+    self._AutomaticGeneration=(self._AutomaticGeneration or 0)+1
+    local generation=self._AutomaticGeneration
+    self.AutomaticEnabled=true
+    task.spawn(function()
+        while self.Window==window and self._AutomaticGeneration==generation do
+            task.wait(1)
+            if self.Window==window and self._AutomaticGeneration==generation then self:SaveAutomatic() end
+        end
+    end)
 end
 
 function Library:_CfgDir() return self.Folder .. "/Configs/" .. tostring(game.PlaceId) end
@@ -6654,12 +6693,19 @@ function Window:AddConfigsTab()
         self:Notify({ Title = "Configs", Text = ok and "Config imported" or tostring(err), Type = ok and "success" or "error" })
     end })
 
+    sec:AddStat({Name="Automatic Config",Get=function()
+        return Library.AutoSaveError and ("Save failed: "..Library.AutoSaveError) or Library.AutoSaved and "Saving changes automatically" or "Automatic save ready"
+    end})
     refreshAuto()
     task.delay(0.6, function()
         if Library.Window == self and not self._autoloaded then
             self._autoloaded = true
-            local a = Library:GetAutoLoad()
-            if a and Library:LoadConfig(a) then self:Notify({ Title = "Configs", Text = "Auto-loaded '" .. a .. "'", Type = "success" }) end
+            local loaded=Library:LoadAutomatic()
+            if not loaded then
+                local a=Library:GetAutoLoad()
+                if a then Library:LoadConfig(a) end
+            end
+            Library:StartAutomatic(self)
         end
     end)
     return tab
@@ -6935,6 +6981,9 @@ end
 -- Unload
 ----------------------------------------------------------------------
 function Library:Unload()
+    if self.AutomaticEnabled then self:SaveAutomatic() end
+    self._AutomaticGeneration=(self._AutomaticGeneration or 0)+1
+    self.AutomaticEnabled=false
     for _, fn in ipairs(self._OnUnload) do pcall(fn) end
     for _, c in ipairs(self._Conns) do pcall(function() c:Disconnect() end) end
     pcall(function() RunService:UnbindFromRenderStep("AllenScriptsMoroElite_Cursor") end)

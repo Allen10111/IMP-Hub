@@ -140,6 +140,10 @@ Library.Accents = {
 
 local function initState()
     Library.Flags = {}
+    Library._PendingConfig = {}
+    Library._AutomaticJSON = nil
+    Library.AutoSaveError = nil
+    Library.AutoSaved, Library.AutoLoaded, Library.AutomaticEnabled = false, false, false
     Library.Window = nil
     Library._Binds = {}
     Library._Conns = {}
@@ -2017,6 +2021,7 @@ Library.RegisterConfig = Library.RegisterFunction
 
 function Library:GetConfig()
     local out = {}
+    for flag,value in pairs(self._PendingConfig or {}) do out[flag]=value end
     for flag, e in pairs(self.Flags) do
         local ok, v = pcall(e.Get)
         if ok and v ~= nil then out[flag] = v end
@@ -2045,6 +2050,40 @@ function Library:ApplyConfig(data)
     end
     if #errors>0 then return false,table.concat(errors,"; ") end
     return true
+end
+
+-- Last-used settings are shared across places in the same experience.
+function Library:_AutomaticPath()
+    return self.Folder .. "/Autosave/" .. tostring(game.GameId ~= 0 and game.GameId or game.PlaceId) .. ".json"
+end
+function Library:SaveAutomatic()
+    local ok,json=pcall(function() return HttpService:JSONEncode(encode(self:GetConfig())) end)
+    if not ok then self.AutoSaveError=tostring(json);return false,self.AutoSaveError end
+    if json==self._AutomaticJSON then return true end
+    FS.mkdirs(self.Folder.."/Autosave")
+    if not FS.write(self:_AutomaticPath(),json) then self.AutoSaveError="writefile failed";return false,self.AutoSaveError end
+    self._AutomaticJSON=json;self.AutoSaveError=nil;self.AutoSaved=true
+    return true
+end
+function Library:LoadAutomatic()
+    local raw=FS.read(self:_AutomaticPath())
+    if not raw then return false end
+    local ok,data=pcall(HttpService.JSONDecode,HttpService,raw)
+    if not ok or type(data)~="table" then self.AutoSaveError="Invalid automatic config";return false end
+    local applied,err=self:ApplyConfig(data)
+    self.AutoSaveError=err;self.AutoLoaded=applied==true
+    return applied,err
+end
+function Library:StartAutomatic(window)
+    self._AutomaticGeneration=(self._AutomaticGeneration or 0)+1
+    local generation=self._AutomaticGeneration
+    self.AutomaticEnabled=true
+    task.spawn(function()
+        while self.Window==window and self._AutomaticGeneration==generation do
+            task.wait(1)
+            if self.Window==window and self._AutomaticGeneration==generation then self:SaveAutomatic() end
+        end
+    end)
 end
 
 function Library:_CfgDir() return self.Folder .. "/Configs/" .. tostring(game.PlaceId) end
@@ -6657,12 +6696,19 @@ function Window:AddConfigsTab()
         self:Notify({ Title = "Configs", Text = ok and "Config imported" or tostring(err), Type = ok and "success" or "error" })
     end })
 
+    sec:AddStat({Name="Automatic Config",Get=function()
+        return Library.AutoSaveError and ("Save failed: "..Library.AutoSaveError) or Library.AutoSaved and "Saving changes automatically" or "Automatic save ready"
+    end})
     refreshAuto()
     task.delay(0.6, function()
         if Library.Window == self and not self._autoloaded then
             self._autoloaded = true
-            local a = Library:GetAutoLoad()
-            if a and Library:LoadConfig(a) then self:Notify({ Title = "Configs", Text = "Auto-loaded '" .. a .. "'", Type = "success" }) end
+            local loaded=Library:LoadAutomatic()
+            if not loaded then
+                local a=Library:GetAutoLoad()
+                if a then Library:LoadConfig(a) end
+            end
+            Library:StartAutomatic(self)
         end
     end)
     return tab
@@ -6938,6 +6984,9 @@ end
 -- Unload
 ----------------------------------------------------------------------
 function Library:Unload()
+    if self.AutomaticEnabled then self:SaveAutomatic() end
+    self._AutomaticGeneration=(self._AutomaticGeneration or 0)+1
+    self.AutomaticEnabled=false
     for _, fn in ipairs(self._OnUnload) do pcall(fn) end
     for _, c in ipairs(self._Conns) do pcall(function() c:Disconnect() end) end
     pcall(function() RunService:UnbindFromRenderStep("AllenScriptsMoroElite_Cursor") end)
@@ -23751,6 +23800,125 @@ env[key] = state
 return state
 
 ]====],
+OrnamentESP=[====[
+-- Native Ink Game ornament pickup ESP. Decorative ornaments are excluded.
+assert(game.GameId==7008097940,"Open Ink Game")
+local E=getgenv()
+local key="__ALLEN_ORNAMENT_ESP"
+if E[key]then E[key]:Destroy()end
+local P=game:GetService("Players").LocalPlayer
+local Run=game:GetService("RunService")
+local S={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0}
+local markers,connections={},{}
+local folder
+local function clear()
+ for _,c in ipairs(connections)do c:Disconnect()end table.clear(connections)
+ if folder then folder:Destroy();folder=nil end table.clear(markers)
+ S.Count=0
+end
+local function add(prompt)
+ if not S.Enabled or markers[prompt]or not prompt:IsA("ProximityPrompt")or prompt.ObjectText~="Pickup Ornament"then return end
+ if prompt:FindFirstAncestor("Live")then return end
+ local model=prompt:FindFirstAncestorOfClass("Model")
+ local part=prompt.Parent
+ if part and part:IsA("Attachment")then part=part.Parent end
+ if not(part and part:IsA("BasePart"))then part=model and(model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart",true))end
+ if not part then return end
+ local highlight=Instance.new("Highlight")
+ highlight.Adornee=model or part;highlight.FillColor=Color3.fromRGB(255,70,120)
+ highlight.OutlineColor=Color3.fromRGB(255,240,160);highlight.FillTransparency=.35
+ highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;highlight.Parent=folder
+ local gui=Instance.new("BillboardGui")
+ gui.Adornee=part;gui.AlwaysOnTop=true;gui.Size=UDim2.fromOffset(180,30);gui.StudsOffset=Vector3.new(0,2,0);gui.Parent=folder
+ local label=Instance.new("TextLabel")
+ label.Size=UDim2.fromScale(1,1);label.BackgroundTransparency=1;label.TextColor3=Color3.fromRGB(255,180,200)
+ label.TextStrokeTransparency=.2;label.Font=Enum.Font.GothamBold;label.TextSize=14;label.Text="Ornament";label.Parent=gui
+ markers[prompt]={Highlight=highlight,Gui=gui,Text=label,Part=part}
+end
+local function refresh()
+ local root=P.Character and P.Character:FindFirstChild("HumanoidRootPart")
+ local count=0
+ for prompt,m in pairs(markers)do
+  if not prompt:IsDescendantOf(workspace)or not m.Part:IsDescendantOf(workspace)or prompt.ObjectText~="Pickup Ornament"then
+   m.Highlight:Destroy();m.Gui:Destroy();markers[prompt]=nil
+  else
+   m.Highlight.Enabled=prompt.Enabled;m.Gui.Enabled=prompt.Enabled
+   if prompt.Enabled then count+=1 end
+   local distance=root and math.floor((root.Position-m.Part.Position).Magnitude)
+   m.Text.Text=distance and("Ornament · "..distance.." studs")or"Ornament"
+  end
+ end
+ S.Count=count;S.Status=count.." ornament pickups marked"
+end
+function S:SetEnabled(value)
+ clear();self.Enabled=value==true and not self.Destroyed
+ if not self.Enabled then self.Status="Off";return end
+ folder=Instance.new("Folder");folder.Name="AllenOrnamentESP";folder.Parent=P.PlayerGui
+ for _,x in ipairs(workspace:GetDescendants())do add(x)end
+ connections[#connections+1]=workspace.DescendantAdded:Connect(function(x)
+  if x:IsA("ProximityPrompt")then task.defer(function()if self.Enabled and x:IsDescendantOf(workspace)then add(x)end end)end
+ end)
+ local elapsed=0
+ connections[#connections+1]=Run.Heartbeat:Connect(function(dt)elapsed+=dt;if elapsed>=.25 then elapsed=0;refresh()end end)
+ refresh()
+end
+function S:GetSnapshot()return{Enabled=self.Enabled,Status=self.Status,Count=self.Count}end
+function S:Destroy()if self.Destroyed then return end self:SetEnabled(false);self.Destroyed=true;if E[key]==self then E[key]=nil end end
+E[key]=S
+return S
+]====],
+InstantInteract=[====[
+-- Removes local ProximityPrompt hold delays; native range/server checks remain.
+assert(game.GameId==7008097940,"Open Ink Game")
+local E=getgenv()local key="__ALLEN_INSTANT_INTERACT"
+if E[key]then E[key]:Destroy()end
+local S={HubOnly=true,Enabled=false,Destroyed=false,Status="Off",Count=0}
+local leases,connections={},{}
+local function release(prompt)
+ local lease=leases[prompt]if not lease then return end
+ leases[prompt]=nil
+ for _,c in ipairs(lease.Connections)do c:Disconnect()end
+ if prompt.Parent and prompt.HoldDuration==0 then pcall(function()prompt.HoldDuration=lease.Before end)end
+end
+local function track(prompt)
+ if not S.Enabled or not prompt:IsA("ProximityPrompt")or leases[prompt]then return end
+ local lease={Before=prompt.HoldDuration,Connections={}}
+ leases[prompt]=lease
+ lease.Connections[#lease.Connections+1]=prompt:GetPropertyChangedSignal("HoldDuration"):Connect(function()
+  if S.Enabled and leases[prompt]==lease and prompt.HoldDuration~=0 then
+   lease.Before=prompt.HoldDuration;prompt.HoldDuration=0
+  end
+ end)
+ lease.Connections[#lease.Connections+1]=prompt.AncestryChanged:Connect(function()
+  if not prompt:IsDescendantOf(workspace)then release(prompt)end
+ end)
+ prompt.HoldDuration=0
+end
+local function clear()
+ for _,c in ipairs(connections)do c:Disconnect()end table.clear(connections)
+ local list={}for p in pairs(leases)do list[#list+1]=p end
+ for _,p in ipairs(list)do release(p)end
+ S.Count=0
+end
+function S:SetEnabled(value)
+ self.Enabled=false;clear()
+ self.Enabled=value==true and not self.Destroyed
+ if not self.Enabled then self.Status="Off";return end
+ for _,x in ipairs(workspace:GetDescendants())do track(x)end
+ connections[#connections+1]=workspace.DescendantAdded:Connect(track)
+ local elapsed=0
+ connections[#connections+1]=game:GetService("RunService").Heartbeat:Connect(function(dt)
+  elapsed+=dt;if elapsed<.5 then return end elapsed=0
+  local count=0 for _ in pairs(leases)do count+=1 end self.Count=count
+  self.Status=count.." instant prompts · press interact normally"
+ end)
+ self.Status="Instant prompt holds active"
+end
+function S:GetSnapshot()return{Enabled=self.Enabled,Status=self.Status,Count=self.Count}end
+function S:Destroy()if self.Destroyed then return end self:SetEnabled(false);self.Destroyed=true;if E[key]==self then E[key]=nil end end
+E[key]=S
+return S
+]====],
 CandyESP=[====[
 assert(game.GameId == 7008097940, "Open Ink Game")
 local env = getgenv()
@@ -29734,6 +29902,8 @@ local features={
     {Id="match_bloodmoon",Section="Sky Fighters",Category="Alerts",Name="Blood Moon Tracker",Subtitle="Active event and next configured window",Game=8366716517,Key="__ALLEN_MATCH_bloodmoon",Source="Match",Mode="bloodmoon"},
     {Id="match_candy",Section="Sky Fighters",Category="Alerts",Name="Candy Tracker",Subtitle="Native balance and session change",Game=8366716517,Key="__ALLEN_MATCH_candy",Source="Match",Mode="candy"},
     {Id="candyesp",Section="Ink Game",Category="Alerts",Name="Candy ESP",Subtitle="Orange pickup highlights and distance labels",Badge="Halloween",Game=INK,Key="__ALLEN_CANDY_ESP",Source="CandyESP"},
+    {Id="ornamentesp",Section="Ink Game",Category="Alerts",Name="Ornament ESP",Subtitle="Native ornament pickups · distance labels",Badge="Christmas",Game=INK,Key="__ALLEN_ORNAMENT_ESP",Source="OrnamentESP"},
+    {Id="instantinteract",Section="Ink Game",Category="Utility",Name="Instant Interact",Subtitle="Remove local prompt holds · normal range",Game=INK,Key="__ALLEN_INSTANT_INTERACT",Source="InstantInteract"},
     {Id="halloweenshoot",Section="Ink Game",Category="Combat",Name="Halloween Auto Shoot + Ammo",Subtitle="Zombie NPCs and nearby ammo stations",Badge="Halloween",Game=INK,Key="__ALLEN_HALLOWEEN_SHOOT",Source="HalloweenShoot"},
     {Id="pa",Section="Project: Afternight",Category="Rhythm",Name="Auto Play",Subtitle="Native botplay · taps and holds · game scoring rules",Badge="New",Game=4557322431,Key="__ALLEN_PA_AUTOPLAY",Source="PA"},
     {Id="ubgcombat",Section="Untitled Boxing Game",Category="Combat",Name="Auto Combat",Subtitle="Timed counters · stamina-aware defense · safe footwork",Badge="New",Game=UBG,Key="__ALLEN_UBG_COMBAT",Source="UBGCombat"},
@@ -30444,6 +30614,7 @@ do
         message:AddLabel("This game is not supported yet.")
     end
 
+    ui:AddSettingsTab()
     -- Universal controls stay available even when the experience has no game-specific page.
     do
         local ok,result=pcall(function()
@@ -30492,8 +30663,10 @@ do
     task.spawn(function()
         while not hub.Destroyed do
             for _,entry in ipairs(controls)do
-                local q=snapshot(entry.Feature)
-                entry.Control:Set(q.Enabled==true,true)
+                if not hub.Busy[entry.Feature.Id] then
+                    local q=snapshot(entry.Feature)
+                    entry.Control:Set(q.Enabled==true,true)
+                end
             end
             task.wait(.35)
         end

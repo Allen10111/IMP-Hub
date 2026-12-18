@@ -170,6 +170,7 @@ do
         message:AddLabel("This game is not supported yet.")
     end
 
+    ui:AddSettingsTab()
     -- Universal controls stay available even when the experience has no game-specific page.
     do
         local ok,result=pcall(function()
@@ -218,8 +219,10 @@ do
     task.spawn(function()
         while not hub.Destroyed do
             for _,entry in ipairs(controls)do
-                local q=snapshot(entry.Feature)
-                entry.Control:Set(q.Enabled==true,true)
+                if not hub.Busy[entry.Feature.Id] then
+                    local q=snapshot(entry.Feature)
+                    entry.Control:Set(q.Enabled==true,true)
+                end
             end
             task.wait(.35)
         end
