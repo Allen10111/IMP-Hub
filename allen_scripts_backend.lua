@@ -23816,7 +23816,7 @@ local choices={TargetPart={Head=true,Chest=true,["Body Center"]=true},BindMode={
 local booleans={TeamCheck=false,WallCheck=true}
 local function finite(v)local n=tonumber(v)return n and n==n and math.abs(n)<math.huge and n or nil end
 for k,r in pairs(ranges)do config[k]=math.clamp(finite(config[k])or r[1],r[2],r[3])end
-for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Hold"end end
+for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Toggle"end end
 for k,v in pairs(booleans)do if type(config[k])~="boolean"then config[k]=v end end
 local function keyName(value)
  if typeof(value)=="EnumItem"then value=value.Name end
@@ -23923,7 +23923,7 @@ return S
 InkAimlockControls=[====[
 -- Aimlock options, including any keyboard/mouse/controller button supported by Roblox.
 return function(section,env)
- local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Hold",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
+ local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
  local c=env.__ALLEN_INK_AIMLOCK_CONFIG
  if type(c)~="table"then c={}env.__ALLEN_INK_AIMLOCK_CONFIG=c end
  for k,v in pairs(defaults)do if c[k]==nil then c[k]=v end end
@@ -23958,7 +23958,7 @@ return function(section,env)
    if state and not state.Destroyed then state:SetBindActive(active)end
   end,
  })
- dropdown("BindMode","Aim Activation",{"Hold","Toggle","Always"},"Hold the chosen key, press it to toggle locking, or aim continuously while enabled.")
+ dropdown("BindMode","Aim Activation",{"Toggle","Hold","Always"},"Press once to lock and again to unlock. Hold and Always are optional modes.")
  dropdown("TargetPart","Aim Target",{"Head","Chest","Body Center"},"Choose where the camera aims on the player.")
  slider("Range","Max Target Distance",1,500," studs","Skip players beyond this distance.")
  slider("FOV","Aim Area",30,400," px","Target area around the center of the screen.")

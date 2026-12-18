@@ -10,7 +10,7 @@ local choices={TargetPart={Head=true,Chest=true,["Body Center"]=true},BindMode={
 local booleans={TeamCheck=false,WallCheck=true}
 local function finite(v)local n=tonumber(v)return n and n==n and math.abs(n)<math.huge and n or nil end
 for k,r in pairs(ranges)do config[k]=math.clamp(finite(config[k])or r[1],r[2],r[3])end
-for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Hold"end end
+for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Toggle"end end
 for k,v in pairs(booleans)do if type(config[k])~="boolean"then config[k]=v end end
 local function keyName(value)
  if typeof(value)=="EnumItem"then value=value.Name end

@@ -1,6 +1,6 @@
 -- Aimlock options, including any keyboard/mouse/controller button supported by Roblox.
 return function(section,env)
- local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Hold",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
+ local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
  local c=env.__ALLEN_INK_AIMLOCK_CONFIG
  if type(c)~="table"then c={}env.__ALLEN_INK_AIMLOCK_CONFIG=c end
  for k,v in pairs(defaults)do if c[k]==nil then c[k]=v end end
@@ -35,7 +35,7 @@ return function(section,env)
    if state and not state.Destroyed then state:SetBindActive(active)end
   end,
  })
- dropdown("BindMode","Aim Activation",{"Hold","Toggle","Always"},"Hold the chosen key, press it to toggle locking, or aim continuously while enabled.")
+ dropdown("BindMode","Aim Activation",{"Toggle","Hold","Always"},"Press once to lock and again to unlock. Hold and Always are optional modes.")
  dropdown("TargetPart","Aim Target",{"Head","Chest","Body Center"},"Choose where the camera aims on the player.")
  slider("Range","Max Target Distance",1,500," studs","Skip players beyond this distance.")
  slider("FOV","Aim Area",30,400," px","Target area around the center of the screen.")
