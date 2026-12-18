@@ -1,4 +1,4 @@
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.06 (hub)
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.07 (hub)
 -- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
@@ -98,7 +98,7 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.06,
+    Version = 8.07,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -299,6 +299,8 @@ local State = {
     MapRegistry = setmetatable({}, { __mode = "k" }),
     MapQueued = setmetatable({}, { __mode = "k" }),
     MapRoleCache = setmetatable({}, { __mode = "k" }),
+    MapRoleRefreshCache = setmetatable({}, { __mode = "k" }),
+    BackgroundRoleCacheHits = 0,
     MapHazardMembership = setmetatable({}, { __mode = "k" }),
     MapBarrierMembership = setmetatable({}, { __mode = "k" }),
     MapDynamicMembership = setmetatable({}, { __mode = "k" }),
@@ -7337,6 +7339,7 @@ function State:ClearMapIndex()
     self.EventMapMembership = setmetatable({}, { __mode = "k" })
     self.MapQueued = setmetatable({}, { __mode = "k" })
     self.MapRoleCache = setmetatable({}, { __mode = "k" })
+    self.MapRoleRefreshCache = setmetatable({}, { __mode = "k" })
     self.MapHazardMembership = setmetatable({}, { __mode = "k" })
     self.MapBarrierMembership = setmetatable({}, { __mode = "k" })
     self.MapDynamicMembership = setmetatable({}, { __mode = "k" })
@@ -7578,12 +7581,28 @@ function State:InvalidateMapGeometry(reason)
     self.LastTerrainStatus = reason or "Map changed"
 end
 
-function State:RefreshMapPartRole(part)
+function State:RefreshMapPartRole(part, background)
     if not part or not part.Parent or not part:IsA("BasePart") then
         return nil
     end
+    local now = os.clock()
+    local cached = self.MapRoleCache[part]
+    local previous = self.MapRoleRefreshCache[part]
+    -- Reuse semantic classification only during background maintenance.
+    -- Event updates and route validation still request fresh geometry.
+    if background and cached and previous and previous.Role == cached
+        and now >= previous.At and now - previous.At < 0.05
+        and previous.Parent == part.Parent and previous.Name == part.Name
+        and previous.Anchored == part.Anchored and previous.Group == part.CollisionGroup then
+        self.BackgroundRoleCacheHits += 1
+        return cached
+    end
     self.MapRoleCache[part] = nil
     local role = self:GeometryRoleFor(part, true)
+    local record = previous or {}
+    record.At, record.Role, record.Parent = now, role, part.Parent
+    record.Name, record.Anchored, record.Group = part.Name, part.Anchored, part.CollisionGroup
+    self.MapRoleRefreshCache[part] = record
     local changed = false
     if role.Hazard and not self.MapHazardMembership[part] then
         changed = true
@@ -7776,7 +7795,7 @@ function State:ProcessMapAudit(now)
         self.MapDynamicCursor += 1
         if part and part.Parent and self.MapRegistry[part] then
             self:SampleMapPartMotion(part, now, false)
-            self:RefreshMapPartRole(part)
+            self:RefreshMapPartRole(part, true)
         end
     end
     for sampleIndex = 1, math.min(self.MapMotionSamplesPerFrame, partCount) do
@@ -7793,7 +7812,7 @@ function State:ProcessMapAudit(now)
         if part and part.Parent and self.MapRegistry[part] then
             self:SampleMapPartMotion(part, now, false)
             if sampleIndex <= 4 then
-                self:RefreshMapPartRole(part)
+                self:RefreshMapPartRole(part, true)
             end
         end
     end

@@ -7,7 +7,7 @@ local Run=game:GetService("RunService")local UIS=game:GetService("UserInputServi
 local config=type(E.__ALLEN_INK_AIMLOCK_CONFIG)=="table"and E.__ALLEN_INK_AIMLOCK_CONFIG or{}
 local ranges={Range={100,1,500},FOV={150,30,400},Smoothing={0,0,100}}
 local choices={TargetPart={Head=true,Chest=true,["Body Center"]=true},BindMode={Always=true,Hold=true,Toggle=true}}
-local booleans={TeamCheck=false,WallCheck=true}
+local booleans={TeamCheck=false,WallCheck=true,Highlight=true}
 local function finite(v)local n=tonumber(v)return n and n==n and math.abs(n)<math.huge and n or nil end
 for k,r in pairs(ranges)do config[k]=math.clamp(finite(config[k])or r[1],r[2],r[3])end
 for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Toggle"end end
@@ -26,17 +26,30 @@ E.__ALLEN_INK_AIMLOCK_CONFIG=config
 local S={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Status="Off",Checks=0,Errors=0}
 local target
 local highlight
+local nextAcquireAt=0
+local sightParams=RaycastParams.new()
+sightParams.FilterType=Enum.RaycastFilterType.Exclude
+sightParams.RespectCanCollide=true
+local sightOwn,sightOther
 local function hideHighlight()
+ if highlight then highlight.Enabled=false;highlight.Adornee=nil end
+end
+local function destroyHighlight()
  if highlight then highlight:Destroy();highlight=nil end
 end
+local function prepareHighlight()
+ if highlight then return end
+ highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
+ highlight.FillColor=Color3.fromRGB(255,70,100);highlight.OutlineColor=Color3.fromRGB(255,240,120)
+ highlight.FillTransparency=.65;highlight.OutlineTransparency=0
+ highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+ highlight.Enabled=false;highlight.Parent=workspace
+end
 local function showHighlight(character)
- if not highlight then
-  highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
-  highlight.FillColor=Color3.fromRGB(255,70,100);highlight.OutlineColor=Color3.fromRGB(255,240,120)
-  highlight.FillTransparency=.65;highlight.OutlineTransparency=0
-  highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;highlight.Parent=workspace
- end
- highlight.Adornee=character
+ if not config.Highlight then hideHighlight();return end
+ prepareHighlight()
+ if highlight.Adornee~=character then highlight.Adornee=character end
+ if not highlight.Enabled then highlight.Enabled=true end
 end
 local bindName="AllenInkAimlock"
 local function partFor(c)
@@ -44,7 +57,7 @@ local function partFor(c)
  if config.TargetPart=="Chest"then return c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")end
  return c:FindFirstChild("HumanoidRootPart")
 end
-local function valid(player,camera,locked)
+local function valid(player,camera,locked,bestScore)
  if player==LP or player.Parent~=Players then return end
  if config.TeamCheck and LP.Team and player.Team==LP.Team and not LP.Neutral and not player.Neutral then return end
  local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local part=c and partFor(c)
@@ -57,16 +70,17 @@ local function valid(player,camera,locked)
   if not onScreen or point.Z<=0 then return end
   local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
   score=dx*dx+dy*dy
-  if score>config.FOV*config.FOV then return end
+  if score>config.FOV*config.FOV or(bestScore and score>=bestScore)then return end
  end
  if config.WallCheck then
-  local params=RaycastParams.new()params.FilterType=Enum.RaycastFilterType.Exclude
-  params.FilterDescendantsInstances={mine,c}params.RespectCanCollide=true
-  if workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,params)then return end
+  if sightOwn~=mine or sightOther~=c then
+   sightOwn,sightOther=mine,c;sightParams.FilterDescendantsInstances={mine,c}
+  end
+  if workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,sightParams)then return end
  end
  return part,score
 end
-local function clearTarget(reason)target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
+local function clearTarget(reason)nextAcquireAt=0;target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
 local function pauseTarget(reason)
  S.Target=target and target.Name or nil;S.Status=reason
  local c=target and target.Parent==Players and target.Character
@@ -84,8 +98,11 @@ function S:Step(dt)
  local part=target and valid(target,camera,true)
  if target and not part then pauseTarget("Keeping lock · waiting for locked player");return end
  if not target then
+  local now=os.clock()
+  if now<nextAcquireAt then pauseTarget("Waiting for visible targets");return end
+  nextAcquireAt=now+.05
   local best
-  for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera)
+  for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera,false,best)
    if p and(not best or score<best)then target,part,best=player,p,score end
   end
  end
@@ -107,14 +124,15 @@ function S:SetOption(name,value)
  else return false,"Unknown Aimlock setting"end
  if self.Enabled then pauseTarget(target and"Keeping current player locked"or"Waiting for visible targets")else clearTarget("Off")end;return true
 end
-function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if not value then clearTarget("Waiting for aimlock key")end end
+function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if value then nextAcquireAt=0 else clearTarget("Waiting for aimlock key")end end
 function S:SetEnabled(value)
  if value==true and self.Enabled and not self.Destroyed then return end
  Run:UnbindFromRenderStep(bindName)
  self.Enabled=value==true and not self.Destroyed and UIS.KeyboardEnabled and UIS.MouseEnabled
- if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");return end
+ if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");destroyHighlight();return end
  clearTarget(self.Enabled and"Waiting for visible targets"or"Off")
- if not self.Enabled then return end
+ if not self.Enabled then destroyHighlight();return end
+ if config.Highlight then prepareHighlight()end
  Run:BindToRenderStep(bindName,Enum.RenderPriority.Camera.Value+1,function(dt)
   local ok,err=xpcall(function()self:Step(dt)end,debug.traceback)
   if not ok then self.Errors+=1;self.LastError=tostring(err);self:SetEnabled(false);self.Status="Stopped · "..tostring(err):sub(1,100)end

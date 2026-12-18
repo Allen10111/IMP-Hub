@@ -1,6 +1,6 @@
 -- Aimlock options, including any keyboard/mouse/controller button supported by Roblox.
 return function(section,env)
- local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
+ local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true,Highlight=true}
  local c=env.__ALLEN_INK_AIMLOCK_CONFIG
  if type(c)~="table"then c={}env.__ALLEN_INK_AIMLOCK_CONFIG=c end
  for k,v in pairs(defaults)do if c[k]==nil then c[k]=v end end
@@ -23,7 +23,7 @@ return function(section,env)
   controls[key]=section:AddDropdown({Name=name,Options=options,Default=c[key],Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
  end
  local function toggle(key,name,tip)
-  controls[key]=section:AddToggle({Name=name,Default=false,NoFastMenu=true,Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
+  controls[key]=section:AddToggle({Name=name,Default=c[key],NoFastMenu=true,Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
  end
  controls.BindKey=section:AddKeybind({Name="Aimlock Keybind",Default=c.BindKey,Mode=c.BindMode,Flag="Allen.InkAimlock.Binding",
   Tooltip="Click, then press a keyboard key, mouse button or controller button. Backspace clears the bind; Escape cancels. Right-click changes activation mode.",
@@ -40,6 +40,7 @@ return function(section,env)
  slider("Range","Max Target Distance",1,500," studs","Aiming pauses outside this distance, but keeps the same locked player.")
  slider("FOV","Aim Area",30,400," px","Area around the screen center used to choose the initial target.")
  slider("Smoothing","Aim Smoothness",0,100,"%","0 snaps directly to the target. Higher values turn more gradually.")
+ toggle("Highlight","Highlight Locked Player","Show the locked player outline and tint. Disable to reduce visual effects.")
  toggle("WallCheck","Aimlock Wall Check","Pause aiming behind walls without switching to another player.")
  toggle("TeamCheck","Aimlock Team Check","Skip players on the same non-neutral team.")
  section:AddStat({Name="Aimlock Status",Interval=.25,Get=function()

@@ -9235,8 +9235,8 @@ end
 return state
 ]====],
 Dodge=[====[
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.06 (hub)
--- The Allen Scripts Hub hub controls this engine. It starts OFF.
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.07 (hub)
+-- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
 --
@@ -9335,7 +9335,7 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.06,
+    Version = 8.07,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -9536,6 +9536,8 @@ local State = {
     MapRegistry = setmetatable({}, { __mode = "k" }),
     MapQueued = setmetatable({}, { __mode = "k" }),
     MapRoleCache = setmetatable({}, { __mode = "k" }),
+    MapRoleRefreshCache = setmetatable({}, { __mode = "k" }),
+    BackgroundRoleCacheHits = 0,
     MapHazardMembership = setmetatable({}, { __mode = "k" }),
     MapBarrierMembership = setmetatable({}, { __mode = "k" }),
     MapDynamicMembership = setmetatable({}, { __mode = "k" }),
@@ -16574,6 +16576,7 @@ function State:ClearMapIndex()
     self.EventMapMembership = setmetatable({}, { __mode = "k" })
     self.MapQueued = setmetatable({}, { __mode = "k" })
     self.MapRoleCache = setmetatable({}, { __mode = "k" })
+    self.MapRoleRefreshCache = setmetatable({}, { __mode = "k" })
     self.MapHazardMembership = setmetatable({}, { __mode = "k" })
     self.MapBarrierMembership = setmetatable({}, { __mode = "k" })
     self.MapDynamicMembership = setmetatable({}, { __mode = "k" })
@@ -16815,12 +16818,28 @@ function State:InvalidateMapGeometry(reason)
     self.LastTerrainStatus = reason or "Map changed"
 end
 
-function State:RefreshMapPartRole(part)
+function State:RefreshMapPartRole(part, background)
     if not part or not part.Parent or not part:IsA("BasePart") then
         return nil
     end
+    local now = os.clock()
+    local cached = self.MapRoleCache[part]
+    local previous = self.MapRoleRefreshCache[part]
+    -- Reuse semantic classification only during background maintenance.
+    -- Event updates and route validation still request fresh geometry.
+    if background and cached and previous and previous.Role == cached
+        and now >= previous.At and now - previous.At < 0.05
+        and previous.Parent == part.Parent and previous.Name == part.Name
+        and previous.Anchored == part.Anchored and previous.Group == part.CollisionGroup then
+        self.BackgroundRoleCacheHits += 1
+        return cached
+    end
     self.MapRoleCache[part] = nil
     local role = self:GeometryRoleFor(part, true)
+    local record = previous or {}
+    record.At, record.Role, record.Parent = now, role, part.Parent
+    record.Name, record.Anchored, record.Group = part.Name, part.Anchored, part.CollisionGroup
+    self.MapRoleRefreshCache[part] = record
     local changed = false
     if role.Hazard and not self.MapHazardMembership[part] then
         changed = true
@@ -17013,7 +17032,7 @@ function State:ProcessMapAudit(now)
         self.MapDynamicCursor += 1
         if part and part.Parent and self.MapRegistry[part] then
             self:SampleMapPartMotion(part, now, false)
-            self:RefreshMapPartRole(part)
+            self:RefreshMapPartRole(part, true)
         end
     end
     for sampleIndex = 1, math.min(self.MapMotionSamplesPerFrame, partCount) do
@@ -17030,7 +17049,7 @@ function State:ProcessMapAudit(now)
         if part and part.Parent and self.MapRegistry[part] then
             self:SampleMapPartMotion(part, now, false)
             if sampleIndex <= 4 then
-                self:RefreshMapPartRole(part)
+                self:RefreshMapPartRole(part, true)
             end
         end
     end
@@ -23617,7 +23636,7 @@ local Run=game:GetService("RunService")local UIS=game:GetService("UserInputServi
 local config=type(E.__ALLEN_INK_AIMLOCK_CONFIG)=="table"and E.__ALLEN_INK_AIMLOCK_CONFIG or{}
 local ranges={Range={100,1,500},FOV={150,30,400},Smoothing={0,0,100}}
 local choices={TargetPart={Head=true,Chest=true,["Body Center"]=true},BindMode={Always=true,Hold=true,Toggle=true}}
-local booleans={TeamCheck=false,WallCheck=true}
+local booleans={TeamCheck=false,WallCheck=true,Highlight=true}
 local function finite(v)local n=tonumber(v)return n and n==n and math.abs(n)<math.huge and n or nil end
 for k,r in pairs(ranges)do config[k]=math.clamp(finite(config[k])or r[1],r[2],r[3])end
 for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Toggle"end end
@@ -23636,17 +23655,30 @@ E.__ALLEN_INK_AIMLOCK_CONFIG=config
 local S={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Status="Off",Checks=0,Errors=0}
 local target
 local highlight
+local nextAcquireAt=0
+local sightParams=RaycastParams.new()
+sightParams.FilterType=Enum.RaycastFilterType.Exclude
+sightParams.RespectCanCollide=true
+local sightOwn,sightOther
 local function hideHighlight()
+ if highlight then highlight.Enabled=false;highlight.Adornee=nil end
+end
+local function destroyHighlight()
  if highlight then highlight:Destroy();highlight=nil end
 end
+local function prepareHighlight()
+ if highlight then return end
+ highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
+ highlight.FillColor=Color3.fromRGB(255,70,100);highlight.OutlineColor=Color3.fromRGB(255,240,120)
+ highlight.FillTransparency=.65;highlight.OutlineTransparency=0
+ highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+ highlight.Enabled=false;highlight.Parent=workspace
+end
 local function showHighlight(character)
- if not highlight then
-  highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
-  highlight.FillColor=Color3.fromRGB(255,70,100);highlight.OutlineColor=Color3.fromRGB(255,240,120)
-  highlight.FillTransparency=.65;highlight.OutlineTransparency=0
-  highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;highlight.Parent=workspace
- end
- highlight.Adornee=character
+ if not config.Highlight then hideHighlight();return end
+ prepareHighlight()
+ if highlight.Adornee~=character then highlight.Adornee=character end
+ if not highlight.Enabled then highlight.Enabled=true end
 end
 local bindName="AllenInkAimlock"
 local function partFor(c)
@@ -23654,7 +23686,7 @@ local function partFor(c)
  if config.TargetPart=="Chest"then return c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")end
  return c:FindFirstChild("HumanoidRootPart")
 end
-local function valid(player,camera,locked)
+local function valid(player,camera,locked,bestScore)
  if player==LP or player.Parent~=Players then return end
  if config.TeamCheck and LP.Team and player.Team==LP.Team and not LP.Neutral and not player.Neutral then return end
  local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local part=c and partFor(c)
@@ -23667,16 +23699,17 @@ local function valid(player,camera,locked)
   if not onScreen or point.Z<=0 then return end
   local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
   score=dx*dx+dy*dy
-  if score>config.FOV*config.FOV then return end
+  if score>config.FOV*config.FOV or(bestScore and score>=bestScore)then return end
  end
  if config.WallCheck then
-  local params=RaycastParams.new()params.FilterType=Enum.RaycastFilterType.Exclude
-  params.FilterDescendantsInstances={mine,c}params.RespectCanCollide=true
-  if workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,params)then return end
+  if sightOwn~=mine or sightOther~=c then
+   sightOwn,sightOther=mine,c;sightParams.FilterDescendantsInstances={mine,c}
+  end
+  if workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,sightParams)then return end
  end
  return part,score
 end
-local function clearTarget(reason)target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
+local function clearTarget(reason)nextAcquireAt=0;target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
 local function pauseTarget(reason)
  S.Target=target and target.Name or nil;S.Status=reason
  local c=target and target.Parent==Players and target.Character
@@ -23694,8 +23727,11 @@ function S:Step(dt)
  local part=target and valid(target,camera,true)
  if target and not part then pauseTarget("Keeping lock · waiting for locked player");return end
  if not target then
+  local now=os.clock()
+  if now<nextAcquireAt then pauseTarget("Waiting for visible targets");return end
+  nextAcquireAt=now+.05
   local best
-  for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera)
+  for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera,false,best)
    if p and(not best or score<best)then target,part,best=player,p,score end
   end
  end
@@ -23717,14 +23753,15 @@ function S:SetOption(name,value)
  else return false,"Unknown Aimlock setting"end
  if self.Enabled then pauseTarget(target and"Keeping current player locked"or"Waiting for visible targets")else clearTarget("Off")end;return true
 end
-function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if not value then clearTarget("Waiting for aimlock key")end end
+function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if value then nextAcquireAt=0 else clearTarget("Waiting for aimlock key")end end
 function S:SetEnabled(value)
  if value==true and self.Enabled and not self.Destroyed then return end
  Run:UnbindFromRenderStep(bindName)
  self.Enabled=value==true and not self.Destroyed and UIS.KeyboardEnabled and UIS.MouseEnabled
- if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");return end
+ if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");destroyHighlight();return end
  clearTarget(self.Enabled and"Waiting for visible targets"or"Off")
- if not self.Enabled then return end
+ if not self.Enabled then destroyHighlight();return end
+ if config.Highlight then prepareHighlight()end
  Run:BindToRenderStep(bindName,Enum.RenderPriority.Camera.Value+1,function(dt)
   local ok,err=xpcall(function()self:Step(dt)end,debug.traceback)
   if not ok then self.Errors+=1;self.LastError=tostring(err);self:SetEnabled(false);self.Status="Stopped · "..tostring(err):sub(1,100)end
@@ -23738,7 +23775,7 @@ return S
 InkAimlockControls=[====[
 -- Aimlock options, including any keyboard/mouse/controller button supported by Roblox.
 return function(section,env)
- local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true}
+ local defaults={Range=100,FOV=150,Smoothing=0,TargetPart="Head",BindMode="Toggle",BindKey="MouseButton2",TeamCheck=false,WallCheck=true,Highlight=true}
  local c=env.__ALLEN_INK_AIMLOCK_CONFIG
  if type(c)~="table"then c={}env.__ALLEN_INK_AIMLOCK_CONFIG=c end
  for k,v in pairs(defaults)do if c[k]==nil then c[k]=v end end
@@ -23761,7 +23798,7 @@ return function(section,env)
   controls[key]=section:AddDropdown({Name=name,Options=options,Default=c[key],Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
  end
  local function toggle(key,name,tip)
-  controls[key]=section:AddToggle({Name=name,Default=false,NoFastMenu=true,Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
+  controls[key]=section:AddToggle({Name=name,Default=c[key],NoFastMenu=true,Flag="Allen.InkAimlock."..key,Tooltip=tip,Callback=function(v)set(key,v)end})
  end
  controls.BindKey=section:AddKeybind({Name="Aimlock Keybind",Default=c.BindKey,Mode=c.BindMode,Flag="Allen.InkAimlock.Binding",
   Tooltip="Click, then press a keyboard key, mouse button or controller button. Backspace clears the bind; Escape cancels. Right-click changes activation mode.",
@@ -23778,6 +23815,7 @@ return function(section,env)
  slider("Range","Max Target Distance",1,500," studs","Aiming pauses outside this distance, but keeps the same locked player.")
  slider("FOV","Aim Area",30,400," px","Area around the screen center used to choose the initial target.")
  slider("Smoothing","Aim Smoothness",0,100,"%","0 snaps directly to the target. Higher values turn more gradually.")
+ toggle("Highlight","Highlight Locked Player","Show the locked player outline and tint. Disable to reduce visual effects.")
  toggle("WallCheck","Aimlock Wall Check","Pause aiming behind walls without switching to another player.")
  toggle("TeamCheck","Aimlock Team Check","Skip players on the same non-neutral team.")
  section:AddStat({Name="Aimlock Status",Interval=.25,Get=function()
@@ -29820,7 +29858,7 @@ local features={
     {Id="shindo",Section="Shindo Life",Category="Movement",Name="Auto Dodge + Auto Block",Subtitle="Native movement · automatic power guard",Badge="Shindo Life",Game=SHINDO,Key="__SHINDO_AUTO_DODGE",Source="Shindo"},
     {Id="perm_guard",Section="Ink Game",Category="Utility",Name="Perm Guard",Subtitle="Sets the local perm-guard flag; does not purchase the gamepass",Game=INK,Source="PermGuard"},
     {Id="unlock_dash",Section="Ink Game",Category="Movement",Name="Unlock Dash",Subtitle="Sets Faster Sprint to level 6 locally",Game=INK,Source="UnlockDash"},
-    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.06 · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
+    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.07 · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
     {Id="inkaimlock",Section="Ink Game",Category="Combat",Name="Aimlock",Subtitle="PC only · target highlight · custom keybind",PCOnly=true,Game=INK,Key="__ALLEN_INK_AIMLOCK",Source="InkAimlock"},
     {Id="inkinjuries",Section="Ink Game",Category="Movement",Name="Remove Injuries",Subtitle="Red Light only · removes local injured walking and crawling",Game=INK,Source="RemoveInjuries"},
     {Id="inkrlgl",Section="Ink Game",Category="Movement",Name="Red Light, Green Light Auto Stop",Subtitle="Manual movement · stops on red until finish",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_RLGL",Source="RLGL"},
