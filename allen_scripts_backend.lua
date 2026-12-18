@@ -30167,19 +30167,8 @@ local features={
 features[#features+1]={Id="inktug",Section="Ink Game",Category="Minigames",Name="Auto Pull",Subtitle="Tug of War · native QTE timing",Badge="Ink Game",Game=INK,Key="__INK_TUG_AUTO_PULL",Source="Tug"}
 features[#features+1]={Id="inkqte",Section="Ink Game",Category="Combat",Name="Auto QTE",Subtitle="Times native combat / struggle ring prompts",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_AUTO_QTE",Source="AutoQTE"}
 local hnsFeatures={
-    {"exits","Exit ESP","Highlights Hide & Seek exits"},
-    {"doors","Door ESP","Highlights key doors"},
     {"players","Player ESP","Blue: hiders · red: seekers"},
-    {"keys","Dropped Key ESP","Highlights recognized dropped keys"},
-    {"stairs","Stair ESP","Highlights named staircase objects"},
-    {"spikes","Spike ESP","Highlights named spike hazards"},
-    {"collect","Collect Dropped Keys","Teleports to each key · returns after pickup"},
     {"dodge","Auto Dodge (DODGE!)","Estimated knife-box overlap · one press per swing"},
-    {"stamina","Infinite Stamina","Keeps the native client stamina value full"},
-    {"follow","Follow Blue Team","Finds walkable routes to nearby hiders"},
-    {"hitboxes","Expanded Hitboxes","Local enemy hitboxes · server range still applies"},
-    {"teleport","Teleport to Hider","One teleport to a checked landing beside a hider"},
-    {"disablespikes","Disable Spikes","Local spike changes and covers · server hazards may apply"},
 }
 for _,item in ipairs(hnsFeatures)do
     features[#features+1]={Id="hns_"..item[1],Section="Ink Game",Category="Minigames",Name=item[2],Subtitle=item[1]=="dodge" and "Knife + weak fists · dash prediction · one activation per swing" or item[3],Badge="Hide & Seek",Game=INK,Key="__ALLEN_HNS_"..item[1],Source=item[1]=="dodge" and "IsolatedDodge" or "HNS",Mode=item[1]~="dodge" and item[1] or nil}
@@ -30410,7 +30399,7 @@ local function inTab(f)
     if selectedTab=="Red Light" then return f.Id=="inkrlgl" or f.Id=="inkinjuries" end
     if selectedTab=="Dalgona" then return f.Id:sub(1,7)=="dalgona" end
     if selectedTab=="Glass Bridge" then return f.Id:sub(1,5)=="glass" end
-    if selectedTab=="Hide & Seek" then return f.Id:sub(1,4)=="hns_" or f.Id=="inkqte" end
+    if selectedTab=="Hide & Seek" then return f.Id=="hns_dodge" or f.Id=="hns_players" end
     if selectedTab=="Tug of War" then return f.Id=="inktug" end
     if selectedTab=="Auto QTE" then return f.Id=="inkqte" end
     return f.Category==selectedTab
