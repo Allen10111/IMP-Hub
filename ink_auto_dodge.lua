@@ -1,4 +1,4 @@
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.07 (hub)
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.08 (hub)
 -- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
@@ -8,7 +8,7 @@
 --   * Phantom Step reads its current controller stack through one bounded,
 --     cached Info-connection lookup; no repeated global scan is performed.
 --   * No simulation loop while OFF.
---   * Exactly one bounded PreSimulation engine while ON.
+--   * Exactly one bounded PreRender engine while ON.
 --   * Hard caps on character watchers and pending attacks.
 --   * Every connection is disconnected on OFF, respawn, removal, or re-run.
 --   * Uses the game's native Main.Info dash path, which applies its own rules.
@@ -98,7 +98,7 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.07,
+    Version = 8.08,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -13345,7 +13345,7 @@ local function startEngine(generation)
     if State.Engine then
         return
     end
-    local signal = RunService.PreSimulation or RunService.Heartbeat
+    local signal = RunService.PreRender
     State.Engine = signal:Connect(function(deltaTime)
         if not State.Enabled or State.Generation ~= generation then
             return

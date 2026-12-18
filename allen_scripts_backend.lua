@@ -9485,7 +9485,7 @@ end
 return state
 ]====],
 Dodge=[====[
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.07 (hub)
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.08 (hub)
 -- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
@@ -9495,7 +9495,7 @@ Dodge=[====[
 --   * Phantom Step reads its current controller stack through one bounded,
 --     cached Info-connection lookup; no repeated global scan is performed.
 --   * No simulation loop while OFF.
---   * Exactly one bounded PreSimulation engine while ON.
+--   * Exactly one bounded PreRender engine while ON.
 --   * Hard caps on character watchers and pending attacks.
 --   * Every connection is disconnected on OFF, respawn, removal, or re-run.
 --   * Uses the game's native Main.Info dash path, which applies its own rules.
@@ -9585,7 +9585,7 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.07,
+    Version = 8.08,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -22832,7 +22832,7 @@ local function startEngine(generation)
     if State.Engine then
         return
     end
-    local signal = RunService.PreSimulation or RunService.Heartbeat
+    local signal = RunService.PreRender
     State.Engine = signal:Connect(function(deltaTime)
         if not State.Enabled or State.Generation ~= generation then
             return
@@ -29903,7 +29903,7 @@ local features={
     {Id="shindo",Section="Shindo Life",Category="Movement",Name="Auto Dodge + Auto Block",Subtitle="Native movement · automatic power guard",Badge="Shindo Life",Game=SHINDO,Key="__SHINDO_AUTO_DODGE",Source="Shindo"},
     {Id="perm_guard",Section="Ink Game",Category="Utility",Name="Perm Guard",Subtitle="Sets the local perm-guard flag; does not purchase the gamepass",Game=INK,Source="PermGuard"},
     {Id="unlock_dash",Section="Ink Game",Category="Movement",Name="Unlock Dash",Subtitle="Sets Faster Sprint to level 6 locally",Game=INK,Source="UnlockDash"},
-    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.07 · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
+    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.08 · PreRender · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
     {Id="inkaimlock",Section="Ink Game",Category="Combat",Name="Aimlock",Subtitle="PC only · target highlight · custom keybind",PCOnly=true,Game=INK,Key="__ALLEN_INK_AIMLOCK",Source="InkAimlock"},
     {Id="inkinjuries",Section="Ink Game",Category="Movement",Name="Remove Injuries",Subtitle="Red Light only · removes local injured walking and crawling",Game=INK,Source="RemoveInjuries"},
     {Id="inkrlgl",Section="Ink Game",Category="Movement",Name="Red Light, Green Light Auto Stop",Subtitle="Manual movement · stops on red until finish",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_RLGL",Source="RLGL"},
