@@ -2426,7 +2426,9 @@ local function createBind(spec)
         Library:_HudRefresh()
     end
     function B:SetKey(k, silent)
+        local previous=self.Key
         self.Key = resolveKey(k)
+        if self.Key~=previous then self:_fire(self.Mode=="Always") end
         label()
         if not silent and spec.OnKey then call(spec.OnKey, self.Key) end
         if not self.Key and self.Mode == "Hold" then self:_fire(false) end
@@ -2435,10 +2437,10 @@ local function createBind(spec)
     function B:SetMode(m, silent)
         if not MODE_LETTER[m] then return end
         local old = self.Mode
+        if old==m then return end
         self.Mode = m
         label()
-        if old == "Always" and m ~= "Always" then self:_fire(false) end
-        if m == "Always" then self:_fire(true) elseif m == "Hold" then self:_fire(false) end
+        self:_fire(m=="Always")
         if not silent and spec.OnMode then call(spec.OnMode, m) end
         Library:_HudRefresh()
     end
@@ -2452,7 +2454,7 @@ local function createBind(spec)
     chip.MouseEnter:Connect(function() tween(chip, { BackgroundColor3 = Theme.FieldHover }, 0.15) end)
     chip.MouseLeave:Connect(function() tween(chip, { BackgroundColor3 = Theme.Field }, 0.15) end)
     connect(chip.MouseButton1Click, function()
-        if B.Listening then return end
+        if B.Listening or (B._BoundAt and os.clock()-B._BoundAt<.2) then return end
         if Library._Listening then Library._Listening:StopListen() end
         B.Listening = true
         Library._Listening = B
@@ -2467,14 +2469,14 @@ local function createBind(spec)
         end)
     end)
     connect(chip.MouseButton2Click, function()
-        if B.Listening or spec.NoBind then return end
+        if B.Listening or spec.NoBind or (B._BoundAt and os.clock()-B._BoundAt<.2) then return end
         B:SetMode(MODE_NEXT[B.Mode])
     end)
     onAccent(label)
     if not spec.NoBind then
         table.insert(Library._Binds, B)
         task.defer(function() Library:_HudRefresh() end)
-        if B.Mode == "Always" then task.defer(function() B:_fire(true) end) end
+        if B.Mode == "Always" then task.defer(function() if B.Mode=="Always" and chip.Parent then B:_fire(true) end end) end
     end
     return B
 end
@@ -5343,7 +5345,8 @@ function Library:CreateWindow(cfg)
         local lb = Library._Listening
         if lb then
             local ut = input.UserInputType
-            if ut == Enum.UserInputType.Keyboard then
+            lb._BoundAt=os.clock()
+            if ut == Enum.UserInputType.Keyboard or (ut.Name:match("^Gamepad") and input.KeyCode~=Enum.KeyCode.Unknown) then
                 if input.KeyCode == Enum.KeyCode.Escape then lb:StopListen()
                 elseif input.KeyCode == Enum.KeyCode.Backspace then lb:StopListen() lb:SetKey(nil)
                 else lb:StopListen() lb:SetKey(input.KeyCode) end

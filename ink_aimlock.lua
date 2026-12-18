@@ -1,0 +1,115 @@
+-- Ink Game camera aimlock. No shooting or server damage changes.
+assert(game.GameId==7008097940,"Open Ink Game")
+local E=getgenv()local key="__ALLEN_INK_AIMLOCK"
+if E[key]then E[key]:Destroy()end
+local Players=game:GetService("Players")local LP=Players.LocalPlayer
+local Run=game:GetService("RunService")local UIS=game:GetService("UserInputService")
+local config=type(E.__ALLEN_INK_AIMLOCK_CONFIG)=="table"and E.__ALLEN_INK_AIMLOCK_CONFIG or{}
+local ranges={Range={100,1,500},FOV={150,30,400},Smoothing={0,0,100}}
+local choices={TargetPart={Head=true,Chest=true,["Body Center"]=true},BindMode={Always=true,Hold=true,Toggle=true}}
+local booleans={TeamCheck=false,WallCheck=true}
+local function finite(v)local n=tonumber(v)return n and n==n and math.abs(n)<math.huge and n or nil end
+for k,r in pairs(ranges)do config[k]=math.clamp(finite(config[k])or r[1],r[2],r[3])end
+for k,r in pairs(choices)do if not r[config[k]]then config[k]=k=="TargetPart"and"Head"or"Hold"end end
+for k,v in pairs(booleans)do if type(config[k])~="boolean"then config[k]=v end end
+local function keyName(value)
+ if typeof(value)=="EnumItem"then value=value.Name end
+ if value=="None"then return value end
+ if type(value)~="string"then return end
+ local ok,k=pcall(function()return Enum.KeyCode[value]end)
+ if ok and k and k~=Enum.KeyCode.Unknown then return k.Name end
+ if value=="MouseButton1"or value=="MouseButton2"or value=="MouseButton3"then return value end
+end
+config.BindKey=keyName(config.BindKey)or"MouseButton2"
+config.Activation=nil
+E.__ALLEN_INK_AIMLOCK_CONFIG=config
+local S={HubOnly=true,Enabled=false,Destroyed=false,Config=config,Status="Off",Checks=0,Errors=0}
+local target
+local highlight
+local function hideHighlight()
+ if highlight then highlight:Destroy();highlight=nil end
+end
+local function showHighlight(character)
+ if not highlight then
+  highlight=Instance.new("Highlight");highlight.Name="AllenAimlockTarget"
+  highlight.FillColor=Color3.fromRGB(255,70,100);highlight.OutlineColor=Color3.fromRGB(255,240,120)
+  highlight.FillTransparency=.65;highlight.OutlineTransparency=0
+  highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop;highlight.Parent=workspace
+ end
+ highlight.Adornee=character
+end
+local bindName="AllenInkAimlock"
+local function partFor(c)
+ if config.TargetPart=="Head"then return c:FindFirstChild("Head")or c:FindFirstChild("HumanoidRootPart")end
+ if config.TargetPart=="Chest"then return c:FindFirstChild("UpperTorso")or c:FindFirstChild("Torso")or c:FindFirstChild("HumanoidRootPart")end
+ return c:FindFirstChild("HumanoidRootPart")
+end
+local function valid(player,camera)
+ if player==LP or player.Parent~=Players then return end
+ if config.TeamCheck and LP.Team and player.Team==LP.Team and not LP.Neutral and not player.Neutral then return end
+ local c=player.Character local h=c and c:FindFirstChildOfClass("Humanoid")local part=c and partFor(c)
+ if not(c and c.Parent and h and h.Health>0 and part and part:IsA("BasePart"))or c:FindFirstChildOfClass("ForceField")then return end
+ local mine=LP.Character local own=mine and mine:FindFirstChild("HumanoidRootPart")
+ if not own or(own.Position-part.Position).Magnitude>config.Range then return end
+ local point,onScreen=camera:WorldToViewportPoint(part.Position)
+ if not onScreen or point.Z<=0 then return end
+ local dx,dy=point.X-camera.ViewportSize.X/2,point.Y-camera.ViewportSize.Y/2
+ local score=dx*dx+dy*dy
+ if score>config.FOV*config.FOV then return end
+ if config.WallCheck then
+  local params=RaycastParams.new()params.FilterType=Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances={mine,c}params.RespectCanCollide=true
+  if workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,params)then return end
+ end
+ return part,score
+end
+local function clearTarget(reason)target=nil;S.Target=nil;S.Status=reason;hideHighlight()end
+function S:Step(dt)
+ if not self.Enabled or self.Destroyed then return end self.Checks+=1
+ if UIS:GetFocusedTextBox()then clearTarget("Paused while typing");return end
+ if config.BindMode~="Always"and E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE~=true then clearTarget(config.BindMode=="Hold"and"Hold aimlock key"or"Press aimlock key");return end
+ local camera=workspace.CurrentCamera
+ if not camera then clearTarget("Waiting for camera");return end
+ local ownHumanoid=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+ if not ownHumanoid or ownHumanoid.Health<=0 then clearTarget("Waiting for character");return end
+ local part=target and valid(target,camera)
+ if not part then
+  target=nil local best
+  for _,player in ipairs(Players:GetPlayers())do local p,score=valid(player,camera)
+   if p and(not best or score<best)then target,part,best=player,p,score end
+  end
+ end
+ if not part then clearTarget("Waiting for visible targets");return end
+ local position=camera.CFrame.Position
+ if(part.Position-position).Magnitude<.01 then clearTarget("Target too close to camera");return end
+ local desired=CFrame.lookAt(position,part.Position)
+ local alpha=config.Smoothing<=0 and 1 or 1-math.exp(-math.clamp(dt or 1/60,0,.1)*(120-config.Smoothing*1.1))
+ camera.CFrame=camera.CFrame:Lerp(desired,alpha)
+ showHighlight(target.Character)
+ self.Target=target.Name;self.Status="Locked · "..target.DisplayName
+end
+function S:SetOption(name,value)
+ local range=ranges[name]
+ if range then local n=finite(value)if not n then return false,"Expected a finite number"end config[name]=math.clamp(n,range[2],range[3])
+ elseif name=="BindKey"then local k=keyName(value)if not k then return false,"Unknown input key"end config.BindKey=k
+ elseif choices[name]then if not choices[name][value]then return false,"Unknown option"end config[name]=value
+ elseif booleans[name]~=nil then if type(value)~="boolean"then return false,"Expected a boolean"end config[name]=value
+ else return false,"Unknown Aimlock setting"end
+ clearTarget(self.Enabled and"Waiting for aimlock key"or"Off");return true
+end
+function S:SetBindActive(value)E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE=value==true;if not value then clearTarget("Waiting for aimlock key")end end
+function S:SetEnabled(value)
+ Run:UnbindFromRenderStep(bindName)
+ self.Enabled=value==true and not self.Destroyed and UIS.KeyboardEnabled and UIS.MouseEnabled
+ if value==true and not self.Enabled and not self.Destroyed then clearTarget("PC only · keyboard and mouse required");return end
+ clearTarget(self.Enabled and"Waiting for visible targets"or"Off")
+ if not self.Enabled then return end
+ Run:BindToRenderStep(bindName,Enum.RenderPriority.Camera.Value+1,function(dt)
+  local ok,err=xpcall(function()self:Step(dt)end,debug.traceback)
+  if not ok then self.Errors+=1;self.LastError=tostring(err);self:SetEnabled(false);self.Status="Stopped · "..tostring(err):sub(1,100)end
+ end)
+end
+function S:GetSnapshot()return{Enabled=self.Enabled,Status=self.Status,Target=self.Target,Checks=self.Checks,Errors=self.Errors,LastError=self.LastError,BindKey=config.BindKey,BindMode=config.BindMode,BindActive=E.__ALLEN_INK_AIMLOCK_BIND_ACTIVE==true}end
+function S:Destroy()if self.Destroyed then return end self:SetEnabled(false);self.Destroyed=true;if E[key]==self then E[key]=nil end end
+E[key]=S
+return S

@@ -55,3 +55,5 @@ The mobile window is capped at 430 by 430 pixels and adapts to portrait and land
 Script settings now save automatically after changes and restore on the next launch in the same experience, including across its places. Executor file support is required; Configs shows automatic-save failures. Named presets remain available.
 
 Ink Game adds Ornament ESP for native Pickup Ornament prompts (excluding decorative lights) and Instant Interact, which removes local prompt hold delays while preserving normal interaction range and server validation. Disabling Instant Interact restores native hold durations. Both switches start OFF until enabled or restored from a saved configuration.
+
+Ink Game Aimlock is PC-only and appears in Combat. The currently locked player is highlighted; releasing the bind or losing/disabling the lock removes the highlight. It locks the camera onto visible players near the screen center, with Head/Chest/Body Center selection, distance, aim area, smoothness, a keyboard/mouse/controller keybind, Hold/Toggle/Always activation and optional team/wall checks. It starts OFF unless restored from your automatic config. It does not shoot automatically.
