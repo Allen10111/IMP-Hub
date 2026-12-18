@@ -56,8 +56,6 @@ Script settings now save automatically after changes and restore on the next lau
 
 Ink Game adds Ornament ESP for native Pickup Ornament prompts (excluding decorative lights) and Instant Interact, which removes local prompt hold delays while preserving normal interaction range and server validation. Disabling Instant Interact restores native hold durations. Both switches start OFF until enabled or restored from a saved configuration.
 
-Ink Game Aimlock is PC-only and appears in Combat. The currently locked player is highlighted; unlocking or losing/disabling the lock removes the highlight. Toggle is the default: press the chosen key once to lock and again to unlock. It locks the camera onto visible players near the screen center, with Head/Chest/Body Center selection, distance, aim area, smoothness, a keyboard/mouse/controller keybind, Hold/Toggle/Always activation and optional team/wall checks. It starts OFF unless restored from your automatic config. It does not shoot automatically.
 
-Aimlock retains the selected player until its bind or master switch is toggled off. Closer players never replace that selection. Temporary occlusion, range loss, death or missing characters pauses aiming; it resumes on that same player when eligible again. Aim area is used only for initial selection.
 
 Obsolete Halloween controls (Candy ESP, Halloween Auto Shoot, Blood Moon Tracker and Candy Tracker) have been removed. Dalgona accepts executor connection descriptors without a Connected property while retaining native cookie validation.

@@ -166,10 +166,6 @@ do
                 local attach=assert(loadstring(SOURCES.InkDashControls,"AllenScripts/InkDashControls"))()
                 hub.InkDashControls=attach(section,env,hub)
             end
-            if feature.Id=="inkaimlock" then
-                local attach=assert(loadstring(SOURCES.InkAimlockControls,"AllenScripts/InkAimlockControls"))()
-                if UIS.KeyboardEnabled and UIS.MouseEnabled then hub.InkAimlockControls=attach(section,env) end
-            end
             if feature.Id=="match_dodgeitem" then
                 local attach=assert(loadstring(SOURCES.SkyDodgeControls,"AllenScripts/SkyDodgeControls"))()
                 hub.SkyDodgeControls=attach(section,env)
