@@ -1,5 +1,36 @@
 -- Allen Scripts Hub general hub. All features start OFF.
 local SOURCES={
+InkDashControls=[====[
+-- Ink Game Auto Dash frame timing. Uses the hub's normal saved config.
+return function(section,env,hub)
+ local phases={"PreSimulation","PostSimulation","PreRender","Heartbeat"}
+ local allowed={}for _,v in ipairs(phases)do allowed[v]=true end
+ local c=env.__ALLEN_INK_DASH_CONFIG
+ if type(c)~="table"then c={}env.__ALLEN_INK_DASH_CONFIG=c end
+ if not allowed[c.UpdatePhase]then c.UpdatePhase="PreRender"end
+ local controls={}
+ controls.UpdatePhase=section:AddDropdown({
+  Name="Auto Dash Update Timing",Options=phases,Default=c.UpdatePhase,
+  Flag="Allen.InkDash.UpdatePhase",
+  Tooltip="Choose when Auto Dash checks threats each frame. The native dash cooldown stays the same.",
+  Callback=function(value)
+   if not allowed[value]then return end
+   local state=hub and hub.Controllers and hub.Controllers.dodge or env.__INK_GAME_AUTO_DODGE
+   if state and not state.Destroyed and type(state.SetOption)=="function"then
+    local ok=state:SetOption("UpdatePhase",value)
+    if ok==false then
+     if controls.UpdatePhase then controls.UpdatePhase.Set(c.UpdatePhase,true)end
+     return
+    end
+   end
+   c.UpdatePhase=value
+  end,
+ })
+ section:AddLabel("PreSimulation: Before physics.\nPostSimulation: Just after physics.\nPreRender: Before the frame is drawn.\nHeartbeat: General updates after physics.")
+ controls.Sync=function()controls.UpdatePhase.Set(c.UpdatePhase,true)end
+ return controls
+end
+]====],
 StarESP=[====[
 local KIND="Star"
 -- Native Ink Game collectible ESP; bounded Effects-only tracking and persistent visuals.
@@ -9534,7 +9565,7 @@ end
 return state
 ]====],
 Dodge=[====[
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.08 (hub)
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.09 (hub)
 -- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
@@ -9544,7 +9575,7 @@ Dodge=[====[
 --   * Phantom Step reads its current controller stack through one bounded,
 --     cached Info-connection lookup; no repeated global scan is performed.
 --   * No simulation loop while OFF.
---   * Exactly one bounded PreRender engine while ON.
+--   * Exactly one bounded engine on the selected frame event while ON.
 --   * Hard caps on character watchers and pending attacks.
 --   * Every connection is disconnected on OFF, respawn, removal, or re-run.
 --   * Uses the game's native Main.Info dash path, which applies its own rules.
@@ -9580,6 +9611,12 @@ local Previous = Environment.__INK_GAME_AUTO_DODGE
 if Previous and type(Previous.Destroy) == "function" then
     pcall(Previous.Destroy, Previous)
 end
+
+local UPDATE_PHASES = { PreSimulation=true, PostSimulation=true, PreRender=true, Heartbeat=true }
+local Config = Environment.__ALLEN_INK_DASH_CONFIG
+if type(Config) ~= "table" then Config = {} end
+if not UPDATE_PHASES[Config.UpdatePhase] then Config.UpdatePhase = "PreRender" end
+Environment.__ALLEN_INK_DASH_CONFIG = Config
 
 local MAX_WATCHERS = 128
 local MAX_PENDING = 32
@@ -9634,7 +9671,8 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.08,
+    Version = 8.09,
+    UpdatePhase = Config.UpdatePhase,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -22881,7 +22919,7 @@ local function startEngine(generation)
     if State.Engine then
         return
     end
-    local signal = RunService.PreRender
+    local signal = RunService[State.UpdatePhase]
     State.Engine = signal:Connect(function(deltaTime)
         if not State.Enabled or State.Generation ~= generation then
             return
@@ -22898,6 +22936,28 @@ local function startEngine(generation)
             reportError("prediction engine", message)
         end
     end)
+end
+
+function State:SetOption(name, value)
+    if self.Destroyed then return false, "Auto Dash is unloaded" end
+    if name ~= "UpdatePhase" or not UPDATE_PHASES[value] then
+        return false, "Choose PreSimulation, PostSimulation, PreRender, or Heartbeat"
+    end
+    if self.UpdatePhase == value then return true end
+    local previous, oldEngine = self.UpdatePhase, self.Engine
+    self.UpdatePhase, Config.UpdatePhase = value, value
+    if oldEngine then
+        -- Connect first, then release the old listener. Failure retains the old mode.
+        self.Engine = nil
+        local ok, err = pcall(startEngine, self.Generation)
+        if not ok then
+            self.UpdatePhase, Config.UpdatePhase = previous, previous
+            self.Engine = oldEngine
+            return false, tostring(err)
+        end
+        disconnect(oldEngine)
+    end
+    return true
 end
 
 local function stopActiveWork()
@@ -30035,7 +30095,7 @@ local features={
     {Id="shindo",Section="Shindo Life",Category="Movement",Name="Auto Dodge + Auto Block",Subtitle="Native movement · automatic power guard",Badge="Shindo Life",Game=SHINDO,Key="__SHINDO_AUTO_DODGE",Source="Shindo"},
     {Id="perm_guard",Section="Ink Game",Category="Utility",Name="Perm Guard",Subtitle="Sets the local perm-guard flag; does not purchase the gamepass",Game=INK,Source="PermGuard"},
     {Id="unlock_dash",Section="Ink Game",Category="Movement",Name="Unlock Dash",Subtitle="Sets Faster Sprint to level 6 locally",Game=INK,Source="UnlockDash"},
-    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.08 · PreRender · native dash and attack prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
+    {Id="dodge",Section="Ink Game",Category="Combat",Name="Weapon Auto Dash",Subtitle="v8.09 · configurable timing · native dash prediction",Game=INK,Key="__INK_GAME_AUTO_DODGE",Source="Dodge"},
     {Id="inkaimlock",Section="Ink Game",Category="Combat",Name="Aimlock",Subtitle="PC only · target highlight · custom keybind",PCOnly=true,Game=INK,Key="__ALLEN_INK_AIMLOCK",Source="InkAimlock"},
     {Id="inkinjuries",Section="Ink Game",Category="Movement",Name="Remove Injuries",Subtitle="Red Light only · removes local injured walking and crawling",Game=INK,Source="RemoveInjuries"},
     {Id="inkrlgl",Section="Ink Game",Category="Movement",Name="Red Light, Green Light Auto Stop",Subtitle="Manual movement · stops on red until finish",Badge="Ink Game",Game=INK,Key="__ALLEN_INK_RLGL",Source="RLGL"},
@@ -30704,6 +30764,10 @@ do
             if feature.Id=="bfnf" then
                 local attach=assert(loadstring(SOURCES.BFNFControls,"AllenScripts/BFNFControls"))()
                 hub.BFNFControls=attach(section,env,library)
+            end
+            if feature.Id=="dodge" then
+                local attach=assert(loadstring(SOURCES.InkDashControls,"AllenScripts/InkDashControls"))()
+                hub.InkDashControls=attach(section,env,hub)
             end
             if feature.Id=="inkaimlock" then
                 local attach=assert(loadstring(SOURCES.InkAimlockControls,"AllenScripts/InkAimlockControls"))()

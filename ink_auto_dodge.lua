@@ -1,4 +1,4 @@
--- Ink Game uncertainty-aware intent-ensemble auto dodge v8.08 (hub)
+-- Ink Game uncertainty-aware intent-ensemble auto dodge v8.09 (hub)
 -- The Allen Scripts hub controls this engine. It starts OFF.
 -- No intentional reaction wait after first confirmed threat contact.
 -- Native dash event only; no synthetic keyboard input or intentional reaction wait.
@@ -8,7 +8,7 @@
 --   * Phantom Step reads its current controller stack through one bounded,
 --     cached Info-connection lookup; no repeated global scan is performed.
 --   * No simulation loop while OFF.
---   * Exactly one bounded PreRender engine while ON.
+--   * Exactly one bounded engine on the selected frame event while ON.
 --   * Hard caps on character watchers and pending attacks.
 --   * Every connection is disconnected on OFF, respawn, removal, or re-run.
 --   * Uses the game's native Main.Info dash path, which applies its own rules.
@@ -44,6 +44,12 @@ local Previous = Environment.__INK_GAME_AUTO_DODGE
 if Previous and type(Previous.Destroy) == "function" then
     pcall(Previous.Destroy, Previous)
 end
+
+local UPDATE_PHASES = { PreSimulation=true, PostSimulation=true, PreRender=true, Heartbeat=true }
+local Config = Environment.__ALLEN_INK_DASH_CONFIG
+if type(Config) ~= "table" then Config = {} end
+if not UPDATE_PHASES[Config.UpdatePhase] then Config.UpdatePhase = "PreRender" end
+Environment.__ALLEN_INK_DASH_CONFIG = Config
 
 local MAX_WATCHERS = 128
 local MAX_PENDING = 32
@@ -98,7 +104,8 @@ local ZERO = Vector3.zero
 local DIRECTION_SAMPLE_TIMES = { 0.04, 0.08, 0.14, 0.22, 0.34, 0.5 }
 
 local State = {
-    Version = 8.08,
+    Version = 8.09,
+    UpdatePhase = Config.UpdatePhase,
     MinimumActionPlanningBudget = 0.0018,
     PlanningReserveUses = 0,
     LocalRestCorrections = 0,
@@ -13345,7 +13352,7 @@ local function startEngine(generation)
     if State.Engine then
         return
     end
-    local signal = RunService.PreRender
+    local signal = RunService[State.UpdatePhase]
     State.Engine = signal:Connect(function(deltaTime)
         if not State.Enabled or State.Generation ~= generation then
             return
@@ -13362,6 +13369,28 @@ local function startEngine(generation)
             reportError("prediction engine", message)
         end
     end)
+end
+
+function State:SetOption(name, value)
+    if self.Destroyed then return false, "Auto Dash is unloaded" end
+    if name ~= "UpdatePhase" or not UPDATE_PHASES[value] then
+        return false, "Choose PreSimulation, PostSimulation, PreRender, or Heartbeat"
+    end
+    if self.UpdatePhase == value then return true end
+    local previous, oldEngine = self.UpdatePhase, self.Engine
+    self.UpdatePhase, Config.UpdatePhase = value, value
+    if oldEngine then
+        -- Connect first, then release the old listener. Failure retains the old mode.
+        self.Engine = nil
+        local ok, err = pcall(startEngine, self.Generation)
+        if not ok then
+            self.UpdatePhase, Config.UpdatePhase = previous, previous
+            self.Engine = oldEngine
+            return false, tostring(err)
+        end
+        disconnect(oldEngine)
+    end
+    return true
 end
 
 local function stopActiveWork()
