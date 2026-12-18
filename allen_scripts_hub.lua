@@ -19,6 +19,15 @@ local routes={
     [4557322431]="games/project_afternight.lua",
 }
 local env=type(getgenv)=="function"and getgenv()or _G
+-- Coalesce repeated executions while HTTP/runtime initialization is in flight.
+local loading=env.__ALLEN_HUB_LOADING
+if loading then
+ warn("[Allen Scripts Hub] Already loading; duplicate execution skipped.")
+ return env.__ALLEN_GENERAL_HUB
+end
+local ticket={}
+env.__ALLEN_HUB_LOADING=ticket
+local ok,result=xpcall(function()
 local old=env.__ALLEN_GENERAL_HUB
 if old and type(old.Destroy)=="function"then old:Destroy()end
 local path=routes[game.GameId]or"games/unsupported.lua"
@@ -26,3 +35,7 @@ local source=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-sc
 local run,err=loadstring(source,"AllenScripts/AutoDetect")
 assert(run,err)
 return run()
+end,debug.traceback)
+if env.__ALLEN_HUB_LOADING==ticket then env.__ALLEN_HUB_LOADING=nil end
+if not ok then error(result,0)end
+return result
