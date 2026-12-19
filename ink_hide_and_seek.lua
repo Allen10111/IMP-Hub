@@ -172,6 +172,26 @@ if not M or M.Destroyed then
                 end
                 local value=type(color)=="function" and color(object) or color
                 h.FillColor=value;h.OutlineColor=value
+                if mode=="players" then
+                    local player=Players:GetPlayerFromCharacter(object)
+                    local head=object:FindFirstChild("Head")or object:FindFirstChild("HumanoidRootPart")
+                    local tag=h:FindFirstChild("PlayerName")
+                    if player and head and head:IsA("BasePart")then
+                        if not tag then
+                            tag=Instance.new("BillboardGui");tag.Name="PlayerName"
+                            tag.Size=UDim2.fromOffset(240,44);tag.StudsOffset=Vector3.new(0,3,0)
+                            tag.AlwaysOnTop=true;tag.Parent=h
+                            local label=Instance.new("TextLabel");label.Name="NameLabel"
+                            label.Size=UDim2.fromScale(1,1);label.BackgroundTransparency=1
+                            label.Font=Enum.Font.GothamBold;label.TextSize=14
+                            label.TextStrokeColor3=Color3.new(0,0,0);label.TextStrokeTransparency=.2
+                            label.Parent=tag
+                        end
+                        tag.Adornee=head;tag.Enabled=true
+                        tag.NameLabel.Text=player.DisplayName==player.Name and player.Name or player.DisplayName.." (@"..player.Name..")"
+                        tag.NameLabel.TextColor3=value
+                    elseif tag then tag:Destroy()end
+                end
             elseif not object.Parent then objects[object]=nil end
         end
         for object,h in pairs(c.Marks)do if not seen[object]then h:Destroy();c.Marks[object]=nil end end
