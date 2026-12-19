@@ -30211,6 +30211,14 @@ local hnsFeatures={
 for _,item in ipairs(hnsFeatures)do
     features[#features+1]={Id="hns_"..item[1],Section="Ink Game",Category="Minigames",Name=item[2],Subtitle=item[1]=="dodge" and "Knife + weak fists · dash prediction · one activation per swing" or item[3],Badge="Hide & Seek",Game=INK,Key="__ALLEN_HNS_"..item[1],Source=item[1]=="dodge" and "IsolatedDodge" or "HNS",Mode=item[1]~="dodge" and item[1] or nil}
 end
+-- Ink Game exposes only Auto Dash; removed features cannot be restored by configs.
+if game.GameId==INK then
+    local inkFeatures={}
+    for _,feature in ipairs(features)do
+        if feature.Id=="dodge" then inkFeatures[#inkFeatures+1]=feature end
+    end
+    features=inkFeatures
+end
 local gameCategories={"All"}
 local knownCategories={}
 for _,feature in ipairs(features)do

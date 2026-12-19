@@ -10,6 +10,11 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scri
 
 ## Library
 
+Ink Game's current hub exposes only Weapon Auto Dash and its update-timing
+control, alongside standard hub settings. Other Ink Game features described
+below are archived standalone implementations, not available hub controls.
+Other games are unchanged.
+
 The interface starts with Classic, the original black-and-white design, under the Allen Scripts Hub name. Select Helluva Boss in Customization → Interface → Theme for the themed colors, I.M.P. logo, cast portraits and banners. Your selection is saved. The hub opens directly to the current experience. Use the left sidebar to open feature pages and search across the library by game or script name. Ink Game has Home, Red Light, Dalgona, Glass Bridge, Hide & Seek, Auto QTE and Movement pages. Each feature retains its own ON/OFF switch. The title bar supports dragging, minimizing, expanding and closing. No external UI library or Ringta script is executed.
 
 ## Included
