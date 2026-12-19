@@ -65,6 +65,7 @@ The mobile window is capped at 430 by 430 pixels and adapts to portrait and land
 
 ## Auto Dodge engine
 
+`ink_auto_dodge.lua` is the button-free native dodge engine for PC and mobile. It starts OFF and is controlled by the hub switch. It creates no standalone GUI or hotkeys. Requires a supported executor and an available native dash.
 
 Script settings now save automatically after changes and restore on the next launch in the same experience, including across its places. Executor file support is required; Configs shows automatic-save failures. Named presets remain available.
 
