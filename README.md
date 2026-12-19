@@ -44,6 +44,21 @@ Game-specific controls are disabled in other games. Mingle and the scrapped auto
 
 The hub and bundled engines are readable, not obfuscated. Executor support is required; Funky Friday additionally requires Actor execution. Compatibility can change with game updates.
 
+## Dalgona stability mitigation
+
+Auto-complete now stops itself after one completion request, an already-finished
+cookie, or an expired round timer. Press its button again for another cookie.
+When Auto-complete is the only active Dalgona control, native-controller discovery
+is limited to ten attempts, spaced at least one second apart, and native state is
+not repeatedly read during the initial completion delay. Lighter and Anti-crack
+still require ongoing updates when enabled.
+
+This reduces repeated executor introspection and avoids continuing to inspect a
+cookie closure after requesting completion. It does not establish the cause of
+reported random Potassium freezes or guarantee executor compatibility. A blocking
+or crashing executor API cannot be interrupted by Lua `pcall`. Live Potassium
+verification is still required.
+
 ## Mobile
 
 The mobile window is capped at 430 by 430 pixels and adapts to portrait and landscape screens. The Tabs drawer replaces the desktop sidebar. Feature lists scroll vertically and switches have 44-pixel touch height. Safe-area and on-screen-keyboard changes are handled. Tap AS to reopen the window and drag the title bar to move it. Desktop and simulated portrait/landscape layouts, cross-game search and Dalgona page filtering were checked in-game; physical mobile touch testing of this UI revision is pending. The executor must still support each feature's required APIs.

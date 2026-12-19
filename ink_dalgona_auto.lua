@@ -16,7 +16,7 @@ local function connectionAlive(connection)
     return not ok or value~=false
 end
 local M=env.__ALLEN_DALGONA_MANAGER
-if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
+if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff or not M.OneShotAuto) then
     M.Destroyed=true
     pcall(M.DropContext,M)
     if M.Connection then pcall(function()M.Connection:Disconnect()end)end
@@ -28,7 +28,7 @@ if M and not M.Destroyed and (not M.ConnectionCompat or not M.StopsWhenOff) then
     env.__ALLEN_DALGONA_MANAGER=nil;M=nil
 end
 if not M or M.Destroyed then
-    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true}
+    M={Controllers={},Context=nil,NextScan=0,Destroyed=false,ConnectionCompat=true,StopsWhenOff=true,OneShotAuto=true}
     env.__ALLEN_DALGONA_MANAGER=M
     local I={Cookie=3,Outline=6,Player=9,LighterReady=11,LighterModel=12,LighterViewport=13,
         LighterCamera=14,OpenTrack=20,CloseTrack=22,Flame=23,LighterGeneration=24,
@@ -131,13 +131,26 @@ if not M or M.Destroyed then
         if not valid(self.Context) then
             self:DropContext()
             if os.clock()<self.NextScan then return end
-            self.NextScan=os.clock()+.5;self.Context=scan()
+            -- Bound executor introspection when only Auto-complete is running.
+            if enabled("auto") and not enabled("lighter") and not enabled("anticrack") then
+                local c=self.Controllers.auto
+                c.ScanAttempts=(c.ScanAttempts or 0)+1
+                if c.ScanAttempts>10 then
+                    c:SetEnabled(false)
+                    c.Status="Stopped: native controller unavailable; retry during Dalgona"
+                    return
+                end
+            end
+            self.NextScan=os.clock()+1;self.Context=scan()
         end
         local context=self.Context
         if not context then
             for _,c in pairs(self.Controllers) do if c.Enabled then c.Status="Waiting for native cookie controller" end end
             return
         end
+        -- Avoid repeatedly reading native state during the initial wait.
+        if enabled("auto") and not enabled("lighter") and not enabled("anticrack")
+            and os.clock()-context.BoundAt<.35 then return end
         local u=debug.getupvalues(context.Function)
         if enabled("anticrack") then
             if not context.GuardOwned then context.OriginalGuard=u[I.Guard];context.GuardOwned=true end
@@ -157,14 +170,18 @@ if not M or M.Destroyed then
             local c=self.Controllers.auto
             local remaining=workspace:GetAttribute("CurrentGameTime")
             if u[I.Finishing] or u[I.Completed] then
+                c:SetEnabled(false)
                 c.Status=context.AutoSubmitted and "Native completion triggered · awaiting server result" or "Cookie already finished"
             elseif type(remaining)=="number" and remaining<=0 then
+                c:SetEnabled(false)
                 c.Status="Dalgona timer ended"
             elseif not context.AutoSubmitted and os.clock()-context.BoundAt>=.35 then
                 -- The game's next frame performs its own Completed request, visuals and cleanup.
                 write(context,I.Progress,u[I.Total])
                 context.AutoSubmitted=true;c.Requests+=1
-                c.Status="Completing "..context.Shape
+                -- Stop inspecting this closure before native UI teardown.
+                c:SetEnabled(false)
+                c.Status="Completion requested · "..context.Shape.." · auto stopped"
             end
         end
     end
@@ -204,7 +221,7 @@ if not M or M.Destroyed then
                 if mode=="anticrack" then releaseGuard(M.Context) end
                 if mode=="lighter" then releaseLighter(M.Context) end
                 self.Status="Off"
-            else self.Status="Waiting for Dalgona";M.NextScan=0 end
+            else self.Status="Waiting for Dalgona";self.ScanAttempts=0;M.NextScan=0 end
             M:SyncEngine()
             if self.Enabled then
                 local ok,err=pcall(M.Step,M)
