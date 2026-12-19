@@ -172,8 +172,8 @@ do
     end
 
     ui:AddSettingsTab()
-    -- Universal controls stay available even when the experience has no game-specific page.
-    do
+    -- Universal is only available when there is no supported game page.
+    if not supported then
         local ok,result=pcall(function()
             local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
             if hub.Destroyed then return end

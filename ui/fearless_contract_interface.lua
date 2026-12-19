@@ -125,18 +125,6 @@ return function(app, library, root)
     profile:AddLabel("Built by Olivia — https://discord.gg/ojailbreaks")
     profile:AddStat({Name = "Status", Get = function() local s = app:GetSnapshot(); return s.Error ~= "" and s.Error or "Ready · features start OFF" end})
     profile:AddButton({Name = "Unload Allen Scripts Hub", NoConfig = true, Callback = function() app:Destroy() end})
-    local function optionalTab(path, label, assign)
-        task.spawn(function()
-            local ok, result = pcall(function()
-                local source = game:HttpGet(root .. path)
-                if app.Destroyed then return end
-                return assert(loadstring(source, "AllenScripts/" .. label))()(ui, library)
-            end)
-            if ok and result and assign then assign(result)
-            elseif not ok and not app.Destroyed then warn("[Allen Scripts Hub " .. label .. "] " .. tostring(result)) end
-        end)
-    end
-    optionalTab("ui/universal_tab.lua", "Universal", function(panel) app.Universal = panel; tabs.Universal = panel.Tab end)
     ui:AddSettingsTab()
     ui.Watermark.Visible = true
     app.SelectTab = function(_, name) if tabs[name] then ui:SelectTab(tabs[name]) end end

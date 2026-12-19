@@ -136,19 +136,6 @@ return function(app,gameName,providedLibrary)
  else
   section("Live","Diagnostics"):AddStat({Name="Status",Get=function()return tostring(app.FeatureStatus.Error or app.NavStatus or "Ready")end})
  end
-    -- The same Universal tab is used by dedicated backends and the shared runtime.
-    do
-        local ok,result=pcall(function()
-            local code=game:HttpGet("https://raw.githubusercontent.com/Allen10111/allen-scripts/main/ui/universal_tab.lua?t="..tostring(os.time()))
-            if stopped then return end
-            return assert(loadstring(code,"AllenScripts/Universal"))()(ui,library)
-        end)
-        if ok and result then app.AllenUniversal=result;tabs.Universal=result.Tab
-        elseif not ok and not stopped then
-            ui:Notify({Title="Universal",Text="Could not load the Universal tab. Re-execute to retry.",Type="warning",Sound=false})
-            warn("[Allen Scripts Hub Universal] "..tostring(result))
-        end
-    end
  ui:AddSettingsTab();ui.Watermark.Visible=true
  app.AllenControlCount=#specs
  local first=tabs.Dashboard or tabs.Generators or tabs.Training
