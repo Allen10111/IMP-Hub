@@ -137,7 +137,6 @@ return function(app, library, root)
         end)
     end
     optionalTab("ui/universal_tab.lua", "Universal", function(panel) app.Universal = panel; tabs.Universal = panel.Tab end)
-    optionalTab("ui/script_users.lua", "ScriptUsers")
     ui:AddSettingsTab()
     ui.Watermark.Visible = true
     app.SelectTab = function(_, name) if tabs[name] then ui:SelectTab(tabs[name]) end end
